@@ -11,7 +11,7 @@ import com.offline.calculator.data.KeyShape
 
 /**
  * THE PLACE TO CUSTOMISE THE LOOK.
- * Change colours and sizes here; change which keys appear in ui/common/KeyLayouts.kt.
+ * Change colours and sizes here; change which keys appear in calc/ScientificKeys.kt.
  */
 object Style {
     /** Main colour of each preset. WALLPAPER is taken from the phone instead. */
@@ -35,9 +35,8 @@ object Style {
         Color(0xFFFB8C00), Color(0xFF8E24AA), Color(0xFF00ACC1),
     )
 
-    /** Small labels above keys for SHIFT and ALPHA. */
+    /** Small labels above keys for SHIFT. */
     fun shiftColor(dark: Boolean) = if (dark) Color(0xFFF2C94C) else Color(0xFF8A6100)
-    fun alphaColor(dark: Boolean) = if (dark) Color(0xFFFF7A9C) else Color(0xFFC2185B)
 
     val calculatorKeyTextSize = 20.sp
     val calculatorKeyLabelSize = 10.sp

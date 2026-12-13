@@ -1,6 +1,6 @@
 package com.offline.calculator.ui.screens
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.offline.calculator.AppViewModel
 import com.offline.calculator.mathedit.MathCodec
+import com.offline.calculator.mathedit.MathText
 import com.offline.calculator.ui.common.MathView
 import com.offline.calculator.ui.theme.Style
 import java.text.DateFormat
@@ -44,35 +45,37 @@ fun HistoryScreen(model: AppViewModel, onUsed: () -> Unit) {
         if (history.isEmpty()) Text("Your calculations will appear here.")
         LazyColumn {
             items(history) { entry ->
-                // Conversions are a record only; calculations can be tapped back into the calculator.
+                // Conversions are a record only; calculations can be put back into the calculator.
                 val reusable = "→" !in entry.expression
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    val use = {
-                        model.useExpression(entry.expression)
-                        onUsed()
-                    }
-                    Column(
-                        Modifier.weight(1f).clickable(enabled = reusable, onClick = use).padding(vertical = 8.dp),
-                    ) {
-                        Text(dates.format(Date(entry.time)), style = MaterialTheme.typography.labelSmall)
-                        if (entry.expression.startsWith(MathCodec.PREFIX)) {
-                            val nodes = remember(entry.expression) { MathCodec.decode(entry.expression) }
-                            MathView(
-                                nodes, 20.sp, MaterialTheme.colorScheme.onSurface, maxWidth = 650f,
-                                // Tapping the drawing does the same as tapping the rest of the entry.
-                                onTap = { use() },
+                val math = entry.expression.startsWith(MathCodec.PREFIX)
+                val nodes = remember(entry.expression) {
+                    if (math) MathCodec.decode(entry.expression) else emptyList()
+                }
+                Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                    // Long-press any of this text to select and copy it.
+                    SelectionContainer {
+                        Column(Modifier.fillMaxWidth()) {
+                            Text(dates.format(Date(entry.time)), style = MaterialTheme.typography.labelSmall)
+                            if (math) MathView(nodes, 20.sp, MaterialTheme.colorScheme.onSurface, maxWidth = 650f)
+                            Text(
+                                if (math) MathText.plain(nodes) else entry.expression,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                        } else {
-                            Text(entry.expression)
+                            Text("= ${entry.result}", fontSize = 22.sp, color = MaterialTheme.colorScheme.primary)
                         }
-                        Text("= ${entry.result}", fontSize = 22.sp, color = MaterialTheme.colorScheme.primary)
                     }
-                    // Only plain numbers can be inserted; "X = 2" and the like are records.
-                    TextButton(
-                        onClick = { model.useResult(entry.result); onUsed() },
-                        enabled = entry.result.toDoubleOrNull() != null,
-                    ) { Text("Use") }
-                    TextButton(onClick = { model.delete(entry) }) { Text("✕") }
+                    Row {
+                        TextButton(
+                            onClick = { model.useExpression(entry.expression); onUsed() },
+                            enabled = reusable,
+                        ) { Text("Edit") }
+                        // Only plain numbers can be inserted; "X = 2" and the like are records.
+                        TextButton(
+                            onClick = { model.useResult(entry.result); onUsed() },
+                            enabled = entry.result.toDoubleOrNull() != null,
+                        ) { Text("Use answer") }
+                        TextButton(onClick = { model.delete(entry) }) { Text("✕") }
+                    }
                 }
                 HorizontalDivider(Modifier.fillMaxWidth())
             }

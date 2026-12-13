@@ -33,7 +33,7 @@ class NotebookTest {
     private val keys = (ScientificKeys.numbers + ScientificKeys.functions).flatten()
     private fun key(label: String): SciKey = keys.first { it.label == label }
 
-    /** Presses keys by label; "S:" uses SHIFT, "A:" uses ALPHA, arrows move the cursor. */
+    /** Presses keys by label; "S:" uses SHIFT, "A:" uses the ALPHA keyboard, arrows move the cursor. */
     private fun press(vararg labels: String, from: Notebook = Notebook()): Notebook = labels.fold(from) { state, label ->
         when {
             label == ">" -> logic.right(state)
@@ -41,7 +41,7 @@ class NotebookTest {
             label == "down" -> logic.vertical(state, false)
             label == "up" -> logic.vertical(state, true)
             label.startsWith("S:") -> logic.press(state.copy(shift = true), key(label.drop(2))).state
-            label.startsWith("A:") -> logic.press(state.copy(alpha = true), key(label.drop(2))).state
+            label.startsWith("A:") -> logic.type(state, label[2]).state
             else -> logic.press(state, key(label)).state
         }
     }
@@ -78,7 +78,7 @@ class NotebookTest {
 
     @Test fun integralFromKeys() {
         // The example on the photo: ∫ from 0 to π/2 of cos(X) dx.
-        val state = press("∫", "0", ">", "▫/▫", "S:×10ˣ", ">", "2", ">", ">", "cos", "A:)", ")", "=")
+        val state = press("∫", "0", ">", "▫/▫", "S:×10ˣ", ">", "2", ">", ">", "cos", "A:X", ")", "=")
         assertEquals("1", result(state))
         assertEquals("integ(cos(X),0,((π)÷(2)))", Linearizer.code(state.line.editor.nodes))
     }
@@ -100,34 +100,41 @@ class NotebookTest {
         assertEquals(3, state.lines.size)
     }
 
-    @Test fun fractionsPowersAndToggles() {
+    @Test fun fractionsAndAnswerCycling() {
         var state = press("▫/▫", "1", "down", "3", ">", "+", "▫/▫", "1", "down", "6", "=")
         assertEquals("1/2", result(state))
-        state = press("S⇔D", from = state)
+        state = logic.cycleFormat(state, 0)
         assertEquals("0.5", result(state))
-        state = press("7", "▫/▫", "down", "2", "=", from = Notebook())
+        assertEquals("1/2", result(logic.cycleFormat(state, 0)))
+        // The example asked for: 5/2 > 2 1/2 > 2.5 > 5/2.
+        state = press("▫/▫", "5", "down", "2", "=")
+        val seen = (1..4).map { result(state).also { state = logic.cycleFormat(state, 0) } }
+        assertEquals(listOf("5/2", "2 1/2", "2.5", "5/2"), seen)
+        state = press("▫/▫", "down", "2", "=", from = Notebook())
         assertTrue(state.line.error!!.contains("empty box"))
         assertEquals("9", result(press("3", "x²", "=")))
         assertEquals("2000", result(press("2", "×10ˣ", "3", "=")))
         assertEquals("0.25", result(press("4", "x⁻¹", "=")))
-        assertEquals("7/4", result(press("▫/▫", "7", "down", "4", "=")))
-        assertEquals("1 3/4", result(press("▫/▫", "7", "down", "4", "=", "S:S⇔D")))
     }
 
     @Test fun memories() {
-        var state = press("4", "2", "=", "S:RCL", "(−)")
-        assertEquals(42.0, state.variables.getValue('A'), 0.0)
-        state = press("AC", "AC", "A:(−)", "×", "2", "=", from = state)
+        var state = press("4", "2", "=")
+        val asked = logic.press(state.copy(shift = true), key("RCL")).prompt as Prompt.Store
+        assertEquals(42.0, asked.value, 0.0)
+        state = logic.store(state, 'A', asked.value)
+        state = press("AC", "AC", "A:A", "×", "2", "=", from = state)
         assertEquals("84", result(state))
         state = press("M+", "M+", "S:M+", from = state)
         assertEquals(84.0, state.variables.getValue('M'), 0.0)
+        assertTrue(logic.press(state, key("RCL")).prompt is Prompt.Recall)
+        assertEquals("126", result(logic.evaluate(logic.recall(press("+", from = state), 'A').state).state))
     }
 
     @Test fun solveAndCalc() {
-        val equation = press("2", "A:)", "+", "1", "A:CALC", "9")
+        val equation = press("2", "A:X", "+", "1", "A:=", "9")
         assertEquals("X = 4", result(press("S:CALC", from = equation)))
         assertEquals("X = 4", result(press("=", from = equation)))
-        val formula = press("A:)", "x²", "+", "A:(−)")
+        val formula = press("A:X", "x²", "+", "A:A")
         val asked = logic.press(formula, key("CALC"))
         assertEquals(setOf('A', 'X'), (asked.prompt as Prompt.Values).variables.keys)
         assertEquals("11", result(logic.calculateWith(formula, mapOf('A' to 2.0, 'X' to 3.0)).state))
@@ -154,7 +161,7 @@ class NotebookTest {
     }
 
     @Test fun savingAndLayout() {
-        val state = press("∫", "0", ">", "1", ">", "A:)", ">", "+", "▫/▫", "1", "down", "2", "=")
+        val state = press("∫", "0", ">", "1", ">", "A:X", ">", "+", "▫/▫", "1", "down", "2", "=")
         assertEquals("1", result(state))
         val restored = NotebookCodec.decode(NotebookCodec.encode(state))
         assertEquals(state.lines[0].editor.nodes, restored.lines[0].editor.nodes)
@@ -184,13 +191,12 @@ class NotebookTest {
             keys.forEach { key ->
                 logic.press(start, key)
                 logic.press(start.copy(shift = true), key)
-                logic.press(start.copy(alpha = true), key)
             }
         }
         (ScientificKeys.constants + ScientificKeys.conversions + ScientificKeys.angles).forEach { (name, command) ->
             val done: Outcome = logic.run(logic.run(press("2"), command).state, Cmd.Equals)
             if (!name.startsWith("Value")) assertNotNull(name, done.state.line.answer)
         }
-        assertEquals(Format.DECIMAL, press("5", "=", "S⇔D").line.answer?.format)
+        assertEquals(Format.DECIMAL, logic.cycleFormat(press("5", "="), 0).line.answer?.format)
     }
 }

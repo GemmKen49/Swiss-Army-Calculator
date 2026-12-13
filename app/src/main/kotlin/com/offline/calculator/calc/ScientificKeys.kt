@@ -22,8 +22,6 @@ sealed interface Cmd {
     data object Store : Cmd
     data object Recall : Cmd
     data class MemoryAdd(val sign: Int) : Cmd
-    data object ToggleFraction : Cmd
-    data object ToggleMixed : Cmd
     data object Dms : Cmd
     data class Eng(val step: Int) : Cmd
     data class Menu(val kind: MenuKind) : Cmd
@@ -36,8 +34,6 @@ data class SciKey(
     val primary: Cmd,
     val shiftLabel: String = "",
     val shift: Cmd? = null,
-    val alphaLabel: String = "",
-    val alpha: Cmd? = null,
     val tone: Tone = Tone.FUNCTION,
 )
 
@@ -45,9 +41,8 @@ data class SciKey(
 object ScientificKeys {
     private fun type(show: String, code: String = show) = Cmd.Type(Node.Token(show, code))
     private fun operator(show: String, code: String = show) = Cmd.Type(Node.Token(show, code), operator = true)
-    private fun memory(name: String) = type(name)
-    private fun number(digit: String, shiftLabel: String = "", shift: Cmd? = null, alphaLabel: String = "", alpha: Cmd? = null) =
-        SciKey(digit, type(digit), shiftLabel, shift, alphaLabel, alpha, Tone.NUMBER)
+    private fun number(digit: String, shiftLabel: String = "", shift: Cmd? = null) =
+        SciKey(digit, type(digit), shiftLabel, shift, Tone.NUMBER)
 
     /** Layout 1: the number pad. */
     val numbers: List<List<SciKey>> = listOf(
@@ -70,17 +65,17 @@ object ScientificKeys {
         ),
         listOf(
             number("0", "Rnd", type("Rnd(", "rnd(")),
-            number(".", "Ran#", type("Ran#", "ran#"), "RanInt", type("RanInt(", "ranint(")),
-            SciKey("×10ˣ", Cmd.TenPower, "π", type("π"), "e", type("e"), Tone.NUMBER),
+            number("."),
+            SciKey("×10ˣ", Cmd.TenPower, "π", type("π"), Tone.NUMBER),
             SciKey("Ans", type("Ans", "ans"), "DRG▸", Cmd.Menu(MenuKind.ANGLES), tone = Tone.NUMBER),
             SciKey("=", Cmd.Equals, tone = Tone.EQUALS),
         ),
     )
 
-    /** Layout 2: the function keys. */
+    /** Layout 2: the function keys. Letters are on the ALPHA keyboard. */
     val functions: List<List<SciKey>> = listOf(
         listOf(
-            SciKey("CALC", Cmd.Calc, "SOLVE", Cmd.Solve, "=", type("=")),
+            SciKey("CALC", Cmd.Calc, "SOLVE", Cmd.Solve),
             SciKey("∫", Cmd.Template(BoxKind.INTEGRAL), "d/dx", Cmd.Template(BoxKind.DERIVATIVE)),
             SciKey("x⁻¹", Cmd.Power("−1"), "x!", operator("!")),
             SciKey("log▫", Cmd.Template(BoxKind.LOGBASE), "Σ", Cmd.Template(BoxKind.SUM)),
@@ -94,22 +89,48 @@ object ScientificKeys {
             SciKey("ln", type("ln("), "eˣ", Cmd.EPower),
         ),
         listOf(
-            SciKey("(−)", type("−"), alphaLabel = "A", alpha = memory("A")),
-            SciKey("°′″", Cmd.Dms, alphaLabel = "B", alpha = memory("B")),
-            SciKey("hyp", Cmd.Hyp, "Abs", Cmd.Template(BoxKind.ABS), "C", memory("C")),
-            SciKey("sin", Cmd.Trig("sin", false), "sin⁻¹", Cmd.Trig("sin", true), "D", memory("D")),
-            SciKey("cos", Cmd.Trig("cos", false), "cos⁻¹", Cmd.Trig("cos", true), "E", memory("E")),
-            SciKey("tan", Cmd.Trig("tan", false), "tan⁻¹", Cmd.Trig("tan", true), "F", memory("F")),
+            SciKey("e", type("e")),
+            SciKey("°′″", Cmd.Dms),
+            SciKey("hyp", Cmd.Hyp, "Abs", Cmd.Template(BoxKind.ABS)),
+            SciKey("sin", Cmd.Trig("sin", false), "sin⁻¹", Cmd.Trig("sin", true)),
+            SciKey("cos", Cmd.Trig("cos", false), "cos⁻¹", Cmd.Trig("cos", true)),
+            SciKey("tan", Cmd.Trig("tan", false), "tan⁻¹", Cmd.Trig("tan", true)),
         ),
         listOf(
             SciKey("RCL", Cmd.Recall, "STO", Cmd.Store),
             SciKey("ENG", Cmd.Eng(-1), "←ENG", Cmd.Eng(1)),
             SciKey("(", type("("), "%", operator("%")),
-            SciKey(")", type(")"), ",", type(","), "X", memory("X")),
-            SciKey("S⇔D", Cmd.ToggleFraction, "a b/c", Cmd.ToggleMixed, "Y", memory("Y")),
-            SciKey("M+", Cmd.MemoryAdd(1), "M−", Cmd.MemoryAdd(-1), "M", memory("M")),
+            SciKey(")", type(")"), ",", type(",")),
+            SciKey("Ran#", type("Ran#", "ran#"), "RanInt", type("RanInt(", "ranint(")),
+            SciKey("M+", Cmd.MemoryAdd(1), "M−", Cmd.MemoryAdd(-1)),
         ),
     )
+
+    /** The number pad with brackets instead of Ans and "=", and no SHIFT labels. */
+    val converter: List<List<SciKey>> = numbers.map { row ->
+        row.map { key ->
+            when (key.label) {
+                "Ans" -> SciKey("(", type("("), tone = Tone.NUMBER)
+                "=" -> SciKey(")", type(")"), tone = Tone.NUMBER)
+                else -> key.copy(shiftLabel = "", shift = null)
+            }
+        }
+    }
+
+    /** The number pad for graphs: Ans becomes the graph variable. */
+    private fun graphNumbers(variable: String) = numbers.map { row ->
+        row.map { key ->
+            if (key.label == "Ans") SciKey(variable, type(variable, "x"), "DRG▸", Cmd.Menu(MenuKind.ANGLES), Tone.NUMBER)
+            else key
+        }
+    }
+
+    val graph = graphNumbers("x")
+    val polar = graphNumbers("θ")
+
+    /** The ALPHA keyboard. A–F, X, Y and M are memories. */
+    val letters = listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
+    const val SYMBOLS = "=,()"
 
     private fun constant(name: String, value: String) = name to (type(name, "($value)") as Cmd)
     private fun conversion(name: String, code: String) = name to (type(name, code) as Cmd)

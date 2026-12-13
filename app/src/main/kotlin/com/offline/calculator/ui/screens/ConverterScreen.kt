@@ -1,6 +1,8 @@
 package com.offline.calculator.ui.screens
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,8 +11,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -32,6 +32,11 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.offline.calculator.AppViewModel
+import com.offline.calculator.calc.Cmd
+import com.offline.calculator.calc.SciKey
+import com.offline.calculator.calc.ScientificKeys
+import com.offline.calculator.ui.common.KeyAction
+import com.offline.calculator.ui.common.ScientificKeypad
 import com.offline.calculator.convert.ConversionUnit
 import com.offline.calculator.convert.Units
 import com.offline.calculator.data.Settings
@@ -40,8 +45,6 @@ import com.offline.calculator.engine.ExpressionParser
 import com.offline.calculator.engine.NumberFormat
 import com.offline.calculator.ui.common.ChoiceRow
 import com.offline.calculator.ui.common.ExpressionField
-import com.offline.calculator.ui.common.KeyLayouts
-import com.offline.calculator.ui.common.Keypad
 import com.offline.calculator.ui.common.applyKey
 import com.offline.calculator.ui.theme.Style
 
@@ -68,46 +71,62 @@ fun ConverterScreen(model: AppViewModel, settings: Settings) {
     fun converted(unit: ConversionUnit): String =
         value?.let { NumberFormat.format(Units.convert(it, from, unit), 10) } ?: "—"
 
-    BoxWithConstraints(Modifier.fillMaxSize().padding(Style.screenPadding)) {
-        val roomForKeys = maxHeight > 520.dp && !settings.systemKeyboard
-        Column(Modifier.fillMaxSize()) {
-            ChoiceRow(Units.categories, category, { it.name }, {
-                categoryIndex = Units.categories.indexOf(it)
-                fromIndex = 0
-                toIndex = 1
-            }, Modifier.fillMaxWidth())
+    fun press(key: SciKey) {
+        val action = when (val command = key.primary) {
+            is Cmd.Type -> KeyAction.Insert(command.token.code)
+            Cmd.TenPower -> {
+                val before = input.text.getOrNull(input.selection.start - 1)
+                val joins = before != null && (before.isDigit() || before == '.' || before == ')')
+                KeyAction.Insert(if (joins) "×10^" else "10^")
+            }
+            Cmd.Delete -> KeyAction.Backspace
+            Cmd.Clear -> KeyAction.Clear
+            else -> return
+        }
+        change(applyKey(input, action))
+    }
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                UnitPicker(category.units, from, { fromIndex = it }, Modifier.weight(1f))
-                TextButton(onClick = { fromIndex = toIndex.also { toIndex = fromIndex } }) { Text("⇄", fontSize = 22.sp) }
-                UnitPicker(category.units, to, { toIndex = it }, Modifier.weight(1f))
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                ExpressionField(input, ::change, settings.systemKeyboard, TextStyle(fontSize = 34.sp), Modifier.weight(1f))
-                Text(" ${from.symbol}")
-            }
-            Text("= ${converted(to)} ${to.symbol}", fontSize = 28.sp, color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.fillMaxWidth())
-            Row {
-                TextButton(onClick = { model.update { it.copy(systemKeyboard = !it.systemKeyboard) } }) {
-                    Text(if (settings.systemKeyboard) "Keypad" else "⌨ Keyboard")
+    BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 4.dp)) {
+        // The same size of keypad as the calculator.
+        val keypadHeight = maxHeight * 0.5f
+        Column(Modifier.fillMaxSize()) {
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                ChoiceRow(Units.categories, category, { it.name }, {
+                    categoryIndex = Units.categories.indexOf(it)
+                    fromIndex = 0
+                    toIndex = 1
+                }, Modifier.fillMaxWidth())
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    UnitPicker(category.units, from, { fromIndex = it }, Modifier.weight(1f))
+                    TextButton(onClick = { fromIndex = toIndex.also { toIndex = fromIndex } }) { Text("⇄", fontSize = 22.sp) }
+                    UnitPicker(category.units, to, { toIndex = it }, Modifier.weight(1f))
                 }
-                TextButton(
-                    enabled = value != null,
-                    onClick = { model.record("${input.text} ${from.symbol} → ${to.symbol}", converted(to)) },
-                ) { Text("Save to history") }
-            }
-            HorizontalDivider()
-            LazyColumn(Modifier.weight(1f)) {
-                items(category.units) { unit ->
-                    Row(Modifier.fillMaxWidth().clickable { toIndex = category.units.indexOf(unit) }.padding(vertical = 8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ExpressionField(input, ::change, settings.systemKeyboard, TextStyle(fontSize = 34.sp), Modifier.weight(1f))
+                    Text(" ${from.symbol}")
+                }
+                Text("= ${converted(to)} ${to.symbol}", fontSize = 28.sp, color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.fillMaxWidth())
+                Row {
+                    TextButton(onClick = { model.update { it.copy(systemKeyboard = !it.systemKeyboard) } }) {
+                        Text(if (settings.systemKeyboard) "Keypad" else "⌨ Keyboard")
+                    }
+                    TextButton(
+                        enabled = value != null,
+                        onClick = { model.record("${input.text} ${from.symbol} → ${to.symbol}", converted(to)) },
+                    ) { Text("Save to history") }
+                }
+                HorizontalDivider()
+                category.units.forEachIndexed { index, unit ->
+                    Row(Modifier.fillMaxWidth().clickable { toIndex = index }.padding(vertical = 8.dp)) {
                         Text(unit.name, Modifier.weight(1f))
                         Text("${converted(unit)} ${unit.symbol}")
                     }
                 }
             }
-            if (roomForKeys) {
-                Keypad(KeyLayouts.converter, settings, { change(applyKey(input, it)) }, Modifier.fillMaxWidth().height(220.dp))
+            if (!settings.systemKeyboard) {
+                ScientificKeypad(ScientificKeys.converter, settings, ::press, Modifier.fillMaxWidth().height(keypadHeight))
             }
         }
     }

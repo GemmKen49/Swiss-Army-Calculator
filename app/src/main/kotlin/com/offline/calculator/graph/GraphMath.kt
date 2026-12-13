@@ -1,6 +1,8 @@
 package com.offline.calculator.graph
 
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlin.math.max
 import kotlin.math.min
 
@@ -54,6 +56,32 @@ object GraphMath {
             val previous = current.lastOrNull()
             if (previous != null && abs(y - previous.y) > view.height && isJump(previous, Point(x, y), f)) flush()
             current += Point(x, y)
+        }
+        flush()
+        return result
+    }
+
+    /** Samples r = f(θ) into continuous polylines of (x, y) points. */
+    fun polar(from: Double, to: Double, samples: Int = 1200, f: (Double) -> Double): List<List<Point>> {
+        val result = mutableListOf<List<Point>>()
+        var current = mutableListOf<Point>()
+        var previous = Double.NaN
+        fun flush() {
+            if (current.size > 1) result += current
+            current = mutableListOf()
+        }
+        for (i in 0..samples) {
+            val angle = from + (to - from) * i / samples
+            val r = f(angle)
+            if (!r.isFinite()) {
+                flush()
+                previous = Double.NaN
+                continue
+            }
+            // A sudden huge change in radius is an asymptote, not a line to draw.
+            if (abs(r - previous) > 10 * (1 + min(abs(r), abs(previous)))) flush()
+            current += Point(r * cos(angle), r * sin(angle))
+            previous = r
         }
         flush()
         return result

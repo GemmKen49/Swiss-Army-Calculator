@@ -1,0 +1,104 @@
+package com.offline.calculator.graph
+
+import com.offline.calculator.calc.Notebook
+import com.offline.calculator.calc.NotebookCodec
+
+enum class GraphType(val label: String) { CARTESIAN("Standard  y = f(x)"), POLAR("Radial  r = f(θ)") }
+
+/** One browser-style tab: its plot settings, functions and what is currently in view. */
+data class GraphTab(
+    val id: Int,
+    val name: String,
+    val type: GraphType = GraphType.CARTESIAN,
+    /** The range chosen in the settings; "Reset" returns here. */
+    val bounds: Viewport = Viewport(),
+    /** Grid spacing; null means automatic. */
+    val xStep: Double? = null,
+    val yStep: Double? = null,
+    /** Range of θ for radial plots, in radians. */
+    val thetaFrom: Double = 0.0,
+    val thetaTo: Double = 2 * Math.PI,
+    val view: Viewport = bounds,
+    /** Each line is one function. */
+    val functions: Notebook = Notebook(),
+    /** False until the settings page of a new tab has been confirmed. */
+    val configured: Boolean = false,
+)
+
+data class GraphBook(val tabs: List<GraphTab> = listOf(GraphTab(1, "Graph 1")), val active: Int = 0) {
+    val tab get() = tabs[active.coerceIn(0, tabs.lastIndex)]
+
+    fun add(): GraphBook {
+        val id = (tabs.maxOfOrNull { it.id } ?: 0) + 1
+        return GraphBook(tabs + GraphTab(id, "Graph $id"), tabs.size)
+    }
+
+    /** Closing the last tab leaves a new, empty one. */
+    fun close(id: Int): GraphBook {
+        val index = tabs.indexOfFirst { it.id == id }
+        if (index < 0) return this
+        val rest = tabs.filterNot { it.id == id }
+        if (rest.isEmpty()) return GraphBook(listOf(GraphTab(id + 1, "Graph ${id + 1}")))
+        val next = if (index < active) active - 1 else active
+        return GraphBook(rest, next.coerceIn(0, rest.lastIndex))
+    }
+
+    fun update(id: Int, change: (GraphTab) -> GraphTab) =
+        copy(tabs = tabs.map { if (it.id == id) change(it) else it })
+}
+
+/** Names longer than [max] characters lose their middle: "Temperature" becomes "Tempe…ture". */
+fun middleTruncate(text: String, max: Int = 10): String {
+    if (text.length <= max) return text
+    val keep = max - 1
+    val head = (keep + 1) / 2
+    return text.take(head) + "…" + text.takeLast(keep - head)
+}
+
+object GraphCodec {
+    private const val TAB = '\u0011'
+    private const val FIELD = '\u0012'
+
+    fun encode(book: GraphBook): String = listOf(book.active.toString())
+        .plus(book.tabs.map { t ->
+            listOf(
+                t.id, t.name.filter { it >= ' ' }, t.type.name,
+                t.bounds.xMin, t.bounds.xMax, t.bounds.yMin, t.bounds.yMax,
+                t.view.xMin, t.view.xMax, t.view.yMin, t.view.yMax,
+                t.xStep ?: "", t.yStep ?: "", t.thetaFrom, t.thetaTo, t.configured,
+                NotebookCodec.encode(t.functions),
+            ).joinToString("$FIELD")
+        })
+        .joinToString("$TAB")
+
+    /** Returns null if there is nothing usable, so the caller can start fresh. */
+    fun decode(text: String): GraphBook? {
+        val parts = text.split(TAB)
+        val tabs = parts.drop(1).mapNotNull { row ->
+            val f = row.split(FIELD)
+            if (f.size != 17) return@mapNotNull null
+            fun number(i: Int) = f[i].toDoubleOrNull()?.takeIf { it.isFinite() }
+            fun range(i: Int): Viewport? {
+                val v = Viewport(number(i) ?: return null, number(i + 1) ?: return null,
+                    number(i + 2) ?: return null, number(i + 3) ?: return null)
+                return v.takeIf { it.width > 0 && it.height > 0 }
+            }
+            val bounds = range(3) ?: Viewport()
+            GraphTab(
+                id = f[0].toIntOrNull() ?: return@mapNotNull null,
+                name = f[1],
+                type = GraphType.entries.firstOrNull { it.name == f[2] } ?: GraphType.CARTESIAN,
+                bounds = bounds,
+                view = range(7) ?: bounds,
+                xStep = number(11),
+                yStep = number(12),
+                thetaFrom = number(13) ?: 0.0,
+                thetaTo = number(14) ?: (2 * Math.PI),
+                configured = f[15] == "true",
+                functions = NotebookCodec.decode(f[16]),
+            )
+        }
+        if (tabs.isEmpty()) return null
+        return GraphBook(tabs, (parts[0].toIntOrNull() ?: 0).coerceIn(0, tabs.lastIndex))
+    }
+}

@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.sp
 import com.offline.calculator.AppViewModel
 import com.offline.calculator.data.Settings
+import com.offline.calculator.ui.common.QuestionDialog
 import com.offline.calculator.ui.screens.CalculatorScreen
 import com.offline.calculator.ui.screens.ConverterScreen
 import com.offline.calculator.ui.screens.GraphScreen
@@ -60,6 +61,7 @@ fun CalculatorApp(model: AppViewModel, settings: Settings) {
                 Tab.HISTORY -> HistoryScreen(model) { tab = Tab.CALCULATOR }
                 Tab.SETTINGS -> SettingsScreen(model, settings)
             }
+            model.question?.let { QuestionDialog(model, it) }
         }
     }
 }

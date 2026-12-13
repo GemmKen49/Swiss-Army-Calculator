@@ -97,44 +97,6 @@ fun ExpressionField(
     }
 }
 
-/** A grid of keys that fills whatever space it is given. */
-@Composable
-fun Keypad(rows: List<List<Key>>, settings: Settings, onKey: (KeyAction) -> Unit, modifier: Modifier = Modifier) {
-    val haptics = LocalHapticFeedback.current
-    val gap = settings.keySpacing.dp
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(gap)) {
-        rows.forEach { row ->
-            Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                row.forEach { key ->
-                    val colors = MaterialTheme.colorScheme
-                    val (background, foreground) = when (key.style) {
-                        KeyStyle.NUMBER -> colors.surfaceContainerHigh to colors.onSurface
-                        KeyStyle.OPERATOR -> colors.secondaryContainer to colors.onSecondaryContainer
-                        KeyStyle.FUNCTION -> colors.surfaceContainerLow to colors.primary
-                        KeyStyle.ACTION -> colors.tertiaryContainer to colors.onTertiaryContainer
-                    }
-                    Surface(
-                        onClick = {
-                            if (settings.haptics) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onKey(key.action)
-                        },
-                        modifier = Modifier.weight(1f).fillMaxHeight(),
-                        shape = Style.keyShape(settings.keyShape),
-                        color = background,
-                        contentColor = foreground,
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            val small = key.style == KeyStyle.FUNCTION
-                            val size = if (small) Style.scientificKeyTextSize else Style.keyTextSize
-                            Text(key.label, fontSize = size * settings.keyTextScale, maxLines = 1, softWrap = false)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
 /** A horizontally scrolling row of single-choice chips. */
 @Composable
 fun <T> ChoiceRow(options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit, modifier: Modifier = Modifier) {

@@ -53,6 +53,7 @@ class AppStore(private val context: Context) {
         val history = stringPreferencesKey("history")
         val functions = stringPreferencesKey("functions")
         val notebook = stringPreferencesKey("notebook")
+        val graphs = stringPreferencesKey("graphs")
     }
 
     private val data: Flow<Preferences> = context.dataStore.data.catch {
@@ -81,6 +82,11 @@ class AppStore(private val context: Context) {
         p[Keys.functions]?.split('\n') ?: listOf("sin(x)")
     }
 
+    /** The graph tabs, as written by GraphCodec. */
+    val graphs: Flow<String> = data.map { it[Keys.graphs].orEmpty() }
+
+    suspend fun saveGraphs(text: String) = write { it[Keys.graphs] = text }
+
     /** The calculator lines and memories, as written by NotebookCodec. */
     val notebook: Flow<String> = data.map { it[Keys.notebook].orEmpty() }
 
@@ -101,10 +107,6 @@ class AppStore(private val context: Context) {
     suspend fun updateHistory(change: (List<HistoryEntry>) -> List<HistoryEntry>) = write {
         val next = change(HistoryCodec.decode(it[Keys.history].orEmpty())).take(HISTORY_LIMIT)
         it[Keys.history] = HistoryCodec.encode(next)
-    }
-
-    suspend fun saveFunctions(functions: List<String>) = write {
-        it[Keys.functions] = functions.joinToString("\n") { f -> f.replace("\n", " ") }
     }
 
     private suspend fun write(change: (androidx.datastore.preferences.core.MutablePreferences) -> Unit) {

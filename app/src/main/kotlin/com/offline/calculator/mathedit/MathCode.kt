@@ -92,3 +92,34 @@ object MathCodec {
         if (c == '-') Node.Token("−") else Node.Token(c.toString())
     }
 }
+
+/** Readable one-line text, used where an expression has to be selectable. */
+object MathText {
+    fun plain(nodes: List<Node>): String = buildString {
+        nodes.forEach { node ->
+            when (node) {
+                is Node.Token -> append(node.show)
+                is Node.Box -> {
+                    val s = node.slots.map { plain(it) }
+                    fun part(i: Int) = if (node.slots[i].size > 1 && !isNumber(s[i])) "(${s[i]})" else s[i]
+                    append(
+                        when (node.kind) {
+                            BoxKind.FRACTION -> "${part(0)}/${part(1)}"
+                            BoxKind.MIXED -> "${s[0]} ${part(1)}/${part(2)}"
+                            BoxKind.SQRT -> "√(${s[0]})"
+                            BoxKind.ROOT -> "root(${s[0]}, ${s[1]})"
+                            BoxKind.POWER -> "^${part(0)}"
+                            BoxKind.LOGBASE -> "log_${part(0)}(${s[1]})"
+                            BoxKind.ABS -> "|${s[0]}|"
+                            BoxKind.INTEGRAL -> "∫(${s[2]}, ${s[0]}, ${s[1]})"
+                            BoxKind.DERIVATIVE -> "d/dx(${s[0]}) at x=${s[1]}"
+                            BoxKind.SUM -> "Σ(${s[2]}, x=${s[0]}..${s[1]})"
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    private fun isNumber(text: String) = text.all { it.isDigit() || it == '.' }
+}

@@ -59,8 +59,6 @@ data class Answer(
 
 data class Line(val editor: Editor = Editor(), val answer: Answer? = null, val error: String? = null)
 
-enum class MemoryMode { STORE, RECALL }
-
 data class Notebook(
     val lines: List<Line> = listOf(Line()),
     val active: Int = 0,
@@ -69,7 +67,6 @@ data class Notebook(
     val shift: Boolean = false,
     val alpha: Boolean = false,
     val hyp: Boolean = false,
-    val memoryMode: MemoryMode? = null,
     val variables: Map<Char, Double> = emptyMap(),
     val ans: Double? = null,
 ) {
@@ -82,6 +79,10 @@ sealed interface Prompt {
     data class Menu(val kind: MenuKind) : Prompt
     /** CALC: ask for the value of each memory used. */
     data class Values(val variables: Map<Char, Double>) : Prompt
+    /** STO: ask which letter keeps [value]. */
+    data class Store(val value: Double, val variables: Map<Char, Double>) : Prompt
+    /** RCL: ask which letter to insert. */
+    data class Recall(val variables: Map<Char, Double>) : Prompt
 }
 
 data class Outcome(val state: Notebook, val record: Record? = null, val prompt: Prompt? = null)
@@ -91,29 +92,12 @@ class NotebookLogic(private val angle: AngleMode) {
     private val maxLines = 50
 
     fun press(state: Notebook, key: SciKey): Outcome {
-        val command = when {
-            // While STO / RCL waits for a letter, only memory letters take their ALPHA meaning.
-            state.memoryMode != null -> key.alpha?.takeIf { memoryName(it) != null } ?: key.primary
-            state.shift -> key.shift ?: key.primary
-            state.alpha -> key.alpha ?: key.primary
-            else -> key.primary
-        }
-        return run(state.copy(shift = false, alpha = false), command)
+        val command = if (state.shift) key.shift ?: key.primary else key.primary
+        return run(state.copy(shift = false), command)
     }
-
-    private fun memoryName(command: Cmd): Char? =
-        (command as? Cmd.Type)?.token?.code?.singleOrNull()?.takeIf { it in ExpressionParser.VARIABLES }
 
     fun run(start: Notebook, command: Cmd): Outcome {
         var state = start
-        val mode = state.memoryMode
-        if (mode != null) {
-            state = state.copy(memoryMode = null)
-            val name = memoryName(command)
-            if (name != null) {
-                return if (mode == MemoryMode.STORE) store(state, name) else insert(state, command)
-            }
-        }
         val hyp = state.hyp
         if (command != Cmd.Hyp) state = state.copy(hyp = false)
         return when (command) {
@@ -130,17 +114,9 @@ class NotebookLogic(private val angle: AngleMode) {
             Cmd.Clear -> Outcome(clear(state))
             Cmd.Solve -> solve(state)
             Cmd.Calc -> calc(state)
-            Cmd.Store -> Outcome(state.copy(memoryMode = MemoryMode.STORE))
-            Cmd.Recall -> Outcome(state.copy(memoryMode = MemoryMode.RECALL))
+            Cmd.Store -> askStore(state)
+            Cmd.Recall -> Outcome(state, prompt = Prompt.Recall(state.variables))
             is Cmd.MemoryAdd -> memoryAdd(state, command.sign)
-            Cmd.ToggleFraction -> Outcome(reformat(state) {
-                if (it.format == Format.FRACTION || it.format == Format.MIXED) it.copy(format = Format.DECIMAL)
-                else if (NumberFormat.fraction(it.value) != null) it.copy(format = Format.FRACTION) else it.copy(format = Format.DECIMAL)
-            })
-            Cmd.ToggleMixed -> Outcome(reformat(state) {
-                if (NumberFormat.fraction(it.value) == null) it
-                else it.copy(format = if (it.format == Format.MIXED) Format.FRACTION else Format.MIXED)
-            })
             Cmd.Dms ->
                 if (state.line.answer != null && state.fresh) {
                     Outcome(reformat(state) { it.copy(format = if (it.format == Format.DMS) Format.DECIMAL else Format.DMS) })
@@ -195,7 +171,7 @@ class NotebookLogic(private val angle: AngleMode) {
 
     /** A character from the phone keyboard. */
     fun type(start: Notebook, char: Char): Outcome {
-        val state = start.copy(shift = false, alpha = false, hyp = false, memoryMode = null)
+        val state = start.copy(shift = false, hyp = false)
         return when (char) {
             '\n' -> evaluate(state)
             ' ' -> Outcome(state)
@@ -372,10 +348,31 @@ class NotebookLogic(private val angle: AngleMode) {
     private fun answered(state: Notebook): Outcome =
         if (state.line.answer != null) Outcome(state) else evaluate(state)
 
-    private fun store(state: Notebook, name: Char): Outcome {
+    private fun askStore(state: Notebook): Outcome {
         val done = answered(state)
         val value = done.state.line.answer?.value ?: done.state.ans.takeIf { state.line.editor.isEmpty } ?: return done
-        return done.copy(state = done.state.copy(variables = done.state.variables + (name to value)))
+        return done.copy(prompt = Prompt.Store(value, done.state.variables))
+    }
+
+    fun store(state: Notebook, name: Char, value: Double) = state.copy(variables = state.variables + (name to value))
+
+    /** RCL: puts the chosen memory into the expression. */
+    fun recall(state: Notebook, name: Char): Outcome = insert(state, Cmd.Type(Node.Token(name.toString())))
+
+    /** Tapping an answer cycles fraction, mixed number and decimal, as far as each applies. */
+    fun cycleFormat(state: Notebook, index: Int): Notebook {
+        val line = state.lines.getOrNull(index) ?: return state
+        val answer = line.answer ?: return state
+        if (answer.label != null) return state
+        val fraction = NumberFormat.fraction(answer.value)
+        val next = when {
+            fraction == null -> Format.DECIMAL
+            answer.format == Format.FRACTION && fraction.numerator > fraction.denominator -> Format.MIXED
+            answer.format == Format.FRACTION || answer.format == Format.MIXED -> Format.DECIMAL
+            else -> Format.FRACTION
+        }
+        val lines = state.lines.toMutableList().also { it[index] = line.copy(answer = answer.copy(format = next)) }
+        return state.copy(lines = lines)
     }
 
     private fun memoryAdd(state: Notebook, sign: Int): Outcome {

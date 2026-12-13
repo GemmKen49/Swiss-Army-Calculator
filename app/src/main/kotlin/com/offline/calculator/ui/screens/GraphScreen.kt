@@ -2,100 +2,120 @@ package com.offline.calculator.ui.screens
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.offline.calculator.AppViewModel
+import com.offline.calculator.calc.Line
+import com.offline.calculator.calc.ScientificKeys
 import com.offline.calculator.data.Settings
 import com.offline.calculator.engine.AngleMode
+import com.offline.calculator.engine.Budget
 import com.offline.calculator.engine.CalcException
 import com.offline.calculator.engine.EvalContext
 import com.offline.calculator.engine.ExpressionParser
 import com.offline.calculator.engine.NumberFormat
 import com.offline.calculator.graph.GraphMath
-import com.offline.calculator.graph.Point
+import com.offline.calculator.graph.GraphTab
+import com.offline.calculator.graph.GraphType
 import com.offline.calculator.graph.Viewport
+import com.offline.calculator.graph.middleTruncate
+import com.offline.calculator.mathedit.Cursor
+import com.offline.calculator.mathedit.Linearizer
 import com.offline.calculator.ui.common.ChoiceRow
-import com.offline.calculator.ui.common.ExpressionField
-import com.offline.calculator.ui.common.KeyLayouts
-import com.offline.calculator.ui.common.Keypad
-import com.offline.calculator.ui.common.applyKey
+import com.offline.calculator.ui.common.EditButtons
+import com.offline.calculator.ui.common.EditorPanel
+import com.offline.calculator.ui.common.KeyboardCapture
+import com.offline.calculator.ui.common.MathView
 import com.offline.calculator.ui.theme.Style
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.ceil
+import kotlin.math.cos
 import kotlin.math.floor
+import kotlin.math.hypot
 import kotlin.math.log10
 import kotlin.math.pow
+import kotlin.math.sin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private enum class GraphMode(val label: String) { PLOT("Plot"), EDIT("Functions"), POINTS("Roots & crossings"), TABLE("Table") }
+private enum class GraphMode(val label: String) {
+    PLOT("Plot"), EDIT("Functions"), POINTS("Roots & crossings"), TABLE("Table"), SETUP("Display")
+}
 
-private class Plot(val index: Int, val text: String, val f: (Double) -> Double)
-
-private val ViewportSaver = listSaver<Viewport, Double>(
-    save = { listOf(it.xMin, it.xMax, it.yMin, it.yMax) },
-    restore = { Viewport(it[0], it[1], it[2], it[3]) },
-)
+private class Plot(val index: Int, val f: (Double) -> Double)
 
 private fun short(value: Double) = NumberFormat.format(value, 6)
 
-/** Turns text into a function of x. Graphs always use radians. */
-private fun compile(text: String): Pair<((Double) -> Double)?, String?> {
-    if (text.isBlank()) return null to null
+private fun colorOf(index: Int) = Style.graphColors[index % Style.graphColors.size]
+
+/** Turns a function line into f(x), or explains why it cannot be drawn. Graphs always use radians. */
+private fun compile(line: Line, memories: Map<Char, Double>): Pair<((Double) -> Double)?, String?> {
+    if (line.editor.isEmpty) return null to null
     return try {
-        val expression = ExpressionParser.parse(text)
-        // Surfaces mistakes that are only found on evaluation, such as using "ans".
+        val code = Linearizer.code(line.editor.nodes)
+        if ('=' in code) return null to "Leave out ="
+        val expression = ExpressionParser.parse(code)
+        fun context(x: Double) = EvalContext(AngleMode.RAD, x = x, variables = memories, budget = Budget(5_000))
+        // Surfaces mistakes that are only found on evaluation.
         try {
-            expression.eval(EvalContext(AngleMode.RAD, x = 1.0))
+            expression.eval(context(1.0))
         } catch (e: CalcException) {
-            if (e.message?.contains("answer") == true) return null to "ans cannot be used in graphs"
+            if (e.message?.contains("answer") == true) return null to "Ans cannot be used in graphs"
         }
         val f: (Double) -> Double = { x ->
             try {
-                expression.eval(EvalContext(AngleMode.RAD, x = x))
+                expression.eval(context(x))
             } catch (_: CalcException) {
                 Double.NaN
             }
@@ -108,124 +128,361 @@ private fun compile(text: String): Pair<((Double) -> Double)?, String?> {
 
 @Composable
 fun GraphScreen(model: AppViewModel, settings: Settings) {
-    var mode by rememberSaveable { mutableStateOf(GraphMode.PLOT) }
-    var view by rememberSaveable(stateSaver = ViewportSaver) { mutableStateOf(Viewport()) }
-    val texts = model.functions.map { it.text }
-    val plots = remember(texts) {
-        texts.mapIndexedNotNull { i, text -> compile(text).first?.let { Plot(i, text, it) } }
+    val book = model.book
+    val tab = book.tab
+    var mode by rememberSaveable(tab.id) {
+        mutableStateOf(if (tab.functions.lines.all { it.editor.isEmpty }) GraphMode.EDIT else GraphMode.PLOT)
+    }
+    val memories = model.notebook.variables
+    val lines = tab.functions.lines
+    val plots = remember(lines.map { it.editor.nodes }, memories) {
+        lines.mapIndexedNotNull { i, line -> compile(line, memories).first?.let { Plot(i, it) } }
     }
 
-    Column(Modifier.fillMaxSize().padding(Style.screenPadding)) {
-        ChoiceRow(GraphMode.entries, mode, { it.label }, { mode = it }, Modifier.fillMaxWidth())
-        when (mode) {
-            GraphMode.PLOT -> PlotView(plots, view) { view = it }
-            GraphMode.EDIT -> FunctionEditor(model, settings)
-            GraphMode.POINTS -> PointList(plots, view)
-            GraphMode.TABLE -> ValueTable(plots)
+    Column(Modifier.fillMaxSize()) {
+        TabStrip(model)
+        if (!tab.configured) {
+            SetupPage(tab, "Create plot") { next ->
+                model.updateTab(tab.id) { next }
+                mode = GraphMode.EDIT
+            }
+        } else {
+            ChoiceRow(GraphMode.entries, mode, { it.label }, { mode = it }, Modifier.fillMaxWidth().padding(horizontal = 8.dp))
+            val body = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp)
+            when (mode) {
+                GraphMode.PLOT -> PlotView(model, tab, plots, body)
+                GraphMode.EDIT -> FunctionEditor(model, settings, tab, memories, body)
+                GraphMode.POINTS -> PointList(tab, plots, body)
+                GraphMode.TABLE -> ValueTable(tab, plots, body)
+                GraphMode.SETUP -> Box(body) {
+                    SetupPage(tab, "Apply") { next ->
+                        model.updateTab(tab.id) { next }
+                        mode = GraphMode.PLOT
+                    }
+                }
+            }
         }
     }
 }
 
+/** Browser-style tabs named after their plots. */
 @Composable
-private fun PlotView(plots: List<Plot>, view: Viewport, onView: (Viewport) -> Unit) {
-    var traceX by rememberSaveable { mutableStateOf<Double?>(null) }
+private fun TabStrip(model: AppViewModel) {
+    val colors = MaterialTheme.colorScheme
+    val book = model.book
+    var closing by remember { mutableStateOf<GraphTab?>(null) }
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        book.tabs.forEachIndexed { index, tab ->
+            val active = index == book.active
+            Surface(
+                shape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp),
+                color = if (active) colors.secondaryContainer else colors.surfaceContainer,
+                contentColor = if (active) colors.onSecondaryContainer else colors.onSurfaceVariant,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        middleTruncate(tab.name),
+                        Modifier.clickable { model.selectTab(index) }.padding(start = 12.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+                        maxLines = 1,
+                    )
+                    Text(
+                        "✕",
+                        Modifier.clickable {
+                            if (tab.functions.lines.all { it.editor.isEmpty }) model.closeTab(tab.id) else closing = tab
+                        }.padding(horizontal = 10.dp, vertical = 10.dp),
+                    )
+                }
+            }
+        }
+        TextButton(onClick = model::addTab) { Text("+", fontSize = 24.sp) }
+    }
+    closing?.let { tab ->
+        AlertDialog(
+            onDismissRequest = { closing = null },
+            title = { Text("Close \"${tab.name}\"?") },
+            text = { Text("Its functions and settings will be deleted.") },
+            confirmButton = { TextButton(onClick = { model.closeTab(tab.id); closing = null }) { Text("Close") } },
+            dismissButton = { TextButton(onClick = { closing = null }) { Text("Cancel") } },
+        )
+    }
+}
+
+/** Name, type, axis ranges and grid spacing. */
+@Composable
+private fun SetupPage(tab: GraphTab, button: String, onDone: (GraphTab) -> Unit) {
+    fun text(value: Double?) = value?.let { NumberFormat.format(it, 12) }.orEmpty()
+    var name by rememberSaveable(tab.id) { mutableStateOf(tab.name) }
+    var type by rememberSaveable(tab.id) { mutableStateOf(tab.type) }
+    var xMin by rememberSaveable(tab.id) { mutableStateOf(text(tab.bounds.xMin)) }
+    var xMax by rememberSaveable(tab.id) { mutableStateOf(text(tab.bounds.xMax)) }
+    var yMin by rememberSaveable(tab.id) { mutableStateOf(text(tab.bounds.yMin)) }
+    var yMax by rememberSaveable(tab.id) { mutableStateOf(text(tab.bounds.yMax)) }
+    var xStep by rememberSaveable(tab.id) { mutableStateOf(text(tab.xStep)) }
+    var yStep by rememberSaveable(tab.id) { mutableStateOf(text(tab.yStep)) }
+    var radius by rememberSaveable(tab.id) { mutableStateOf(text(tab.bounds.xMax)) }
+    var from by rememberSaveable(tab.id) { mutableStateOf(text(tab.thetaFrom)) }
+    var to by rememberSaveable(tab.id) { mutableStateOf(if (tab.thetaTo == 2 * PI) "2π" else text(tab.thetaTo)) }
+
+    // Fields accept expressions such as 2π.
+    fun number(value: String) = runCatching { ExpressionParser.evaluate(value) }.getOrNull()
+    fun step(value: String) = if (value.isBlank()) null else number(value)?.takeIf { it > 0 }
+    fun badStep(value: String) = value.isNotBlank() && step(value) == null
+
+    val polar = type == GraphType.POLAR
+    val bounds: Viewport? = if (polar) {
+        number(radius)?.takeIf { it > 0 }?.let { Viewport(-it, it, -it, it) }
+    } else {
+        val a = number(xMin)
+        val b = number(xMax)
+        val c = number(yMin)
+        val d = number(yMax)
+        if (a != null && b != null && c != null && d != null) Viewport(a, b, c, d) else null
+    }
+    val usable = bounds != null && bounds.width in 1e-6..1e7 && bounds.height in 1e-6..1e7
+    val thetaFrom = number(from)
+    val thetaTo = number(to)
+    val angles = !polar || (thetaFrom != null && thetaTo != null && thetaTo > thetaFrom && thetaTo - thetaFrom <= 200 * PI)
+    val steps = !badStep(xStep) && (polar || !badStep(yStep))
+
+    @Composable
+    fun Field(label: String, value: String, error: Boolean, modifier: Modifier, onChange: (String) -> Unit) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = onChange,
+            label = { Text(label) },
+            isError = error,
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
+            modifier = modifier,
+        )
+    }
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text("Plot display", style = MaterialTheme.typography.titleLarge)
+        OutlinedTextField(
+            value = name,
+            onValueChange = { name = it.take(60) },
+            label = { Text("Plot name") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        ChoiceRow(GraphType.entries, type, { it.label }, { type = it })
+        val half = Arrangement.spacedBy(8.dp)
+        if (polar) {
+            Row(horizontalArrangement = half) {
+                Field("Radius shown", radius, !usable, Modifier.weight(1f)) { radius = it }
+                Field("Ring step (auto)", xStep, badStep(xStep), Modifier.weight(1f)) { xStep = it }
+            }
+            Row(horizontalArrangement = half) {
+                Field("θ from", from, !angles, Modifier.weight(1f)) { from = it }
+                Field("θ to", to, !angles, Modifier.weight(1f)) { to = it }
+            }
+        } else {
+            Row(horizontalArrangement = half) {
+                Field("x min", xMin, !usable, Modifier.weight(1f)) { xMin = it }
+                Field("x max", xMax, !usable, Modifier.weight(1f)) { xMax = it }
+            }
+            Row(horizontalArrangement = half) {
+                Field("y min", yMin, !usable, Modifier.weight(1f)) { yMin = it }
+                Field("y max", yMax, !usable, Modifier.weight(1f)) { yMax = it }
+            }
+            Row(horizontalArrangement = half) {
+                Field("x grid step (auto)", xStep, badStep(xStep), Modifier.weight(1f)) { xStep = it }
+                Field("y grid step (auto)", yStep, badStep(yStep), Modifier.weight(1f)) { yStep = it }
+            }
+        }
+        Button(
+            enabled = usable && angles && steps && name.isNotBlank(),
+            onClick = {
+                bounds?.let { range ->
+                    onDone(
+                        tab.copy(
+                            name = name.trim(),
+                            type = type,
+                            bounds = range,
+                            view = range,
+                            xStep = step(xStep),
+                            yStep = if (polar) null else step(yStep),
+                            thetaFrom = thetaFrom ?: tab.thetaFrom,
+                            thetaTo = thetaTo ?: tab.thetaTo,
+                            configured = true,
+                        ),
+                    )
+                }
+            },
+            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+        ) { Text(button) }
+    }
+}
+
+/** Radial plots keep circles round: the shorter side shows the chosen range. */
+private fun visible(tab: GraphTab, view: Viewport, width: Float, height: Float): Viewport {
+    if (tab.type != GraphType.POLAR || width <= 0f || height <= 0f) return view
+    return if (height >= width) {
+        val half = view.width * height / width / 2
+        val middle = (view.yMin + view.yMax) / 2
+        view.copy(yMin = middle - half, yMax = middle + half)
+    } else {
+        val half = view.height * width / height / 2
+        val middle = (view.xMin + view.xMax) / 2
+        view.copy(xMin = middle - half, xMax = middle + half)
+    }
+}
+
+@Composable
+private fun PlotView(model: AppViewModel, tab: GraphTab, plots: List<Plot>, modifier: Modifier) {
+    var trace by remember(tab.id) { mutableStateOf<Double?>(null) }
     val measurer = rememberTextMeasurer()
     val colors = MaterialTheme.colorScheme
     val labelStyle = TextStyle(color = colors.onSurfaceVariant, fontSize = 10.sp)
-    val latestView by androidx.compose.runtime.rememberUpdatedState(view)
+    val view = tab.view
+    val polar = tab.type == GraphType.POLAR
+    val latest by rememberUpdatedState(tab)
 
-    Column(Modifier.fillMaxSize()) {
+    Column(modifier) {
         Canvas(
             Modifier
                 .weight(1f)
                 .fillMaxWidth()
                 .clipToBounds()
-                .pointerInput(Unit) {
+                .pointerInput(tab.id) {
                     detectTapGestures { tap ->
-                        traceX = latestView.xMin + latestView.width * tap.x / size.width
+                        val area = visible(latest, latest.view, size.width.toFloat(), size.height.toFloat())
+                        val x = area.xMin + area.width * tap.x / size.width
+                        val y = area.yMax - area.height * tap.y / size.height
+                        trace = if (latest.type == GraphType.POLAR) {
+                            var angle = atan2(y, x)
+                            while (angle < latest.thetaFrom) angle += 2 * PI
+                            angle
+                        } else {
+                            x
+                        }
                     }
                 }
-                .pointerInput(Unit) {
-                    // Gesture events can arrive faster than frames, so changes are accumulated here.
-                    var current = latestView
-                    var lastSeen = latestView
+                .pointerInput(tab.id) {
                     detectTransformGestures { centroid, pan, zoom, _ ->
-                        if (latestView != lastSeen) {
-                            current = latestView
-                            lastSeen = latestView
-                        }
-                        val moved = current.pan(-pan.x.toDouble() / size.width, pan.y.toDouble() / size.height)
-                        val focusX = moved.xMin + moved.width * centroid.x / size.width
-                        val focusY = moved.yMax - moved.height * centroid.y / size.height
-                        current = moved.zoom(zoom.toDouble(), focusX, focusY)
-                        onView(current)
+                        // Read from the model, which is up to date even between frames.
+                        val current = model.book.tabs.firstOrNull { it.id == tab.id } ?: return@detectTransformGestures
+                        val area = visible(current, current.view, size.width.toFloat(), size.height.toFloat())
+                        val dx = -pan.x.toDouble() * area.width / size.width
+                        val dy = pan.y.toDouble() * area.height / size.height
+                        val moved = Viewport(
+                            current.view.xMin + dx, current.view.xMax + dx,
+                            current.view.yMin + dy, current.view.yMax + dy,
+                        )
+                        val shown = visible(current, moved, size.width.toFloat(), size.height.toFloat())
+                        val focusX = shown.xMin + shown.width * centroid.x / size.width
+                        val focusY = shown.yMax - shown.height * centroid.y / size.height
+                        model.updateTab(tab.id) { it.copy(view = moved.zoom(zoom.toDouble(), focusX, focusY)) }
                     }
                 },
         ) {
-            fun px(x: Double) = ((x - view.xMin) / view.width * size.width).toFloat()
-            fun py(y: Double) = ((view.yMax - y) / view.height * size.height).toFloat()
+            val area = visible(tab, view, size.width, size.height)
+            fun px(x: Double) = ((x - area.xMin) / area.width * size.width).toFloat()
+                .coerceIn(-size.width, size.width * 2)
+            fun py(y: Double) = ((area.yMax - y) / area.height * size.height).toFloat()
                 .coerceIn(-size.height, size.height * 2)
 
-            // Grid and labels
-            val xStep = niceStep(view.width / 6)
-            var x = kotlin.math.ceil(view.xMin / xStep) * xStep
-            while (x <= view.xMax) {
-                drawLine(colors.outlineVariant, Offset(px(x), 0f), Offset(px(x), size.height))
-                val label = measurer.measure(short(x), labelStyle)
-                val top = (py(0.0) + 2).coerceIn(0f, (size.height - label.size.height).coerceAtLeast(0f))
-                drawText(label, topLeft = Offset(px(x) + 2, top))
-                x += xStep
+            fun label(value: Double, x: Float, y: Float) {
+                val measured = measurer.measure(short(value), labelStyle)
+                val left = x.coerceIn(0f, (size.width - measured.size.width).coerceAtLeast(0f))
+                val top = y.coerceIn(0f, (size.height - measured.size.height).coerceAtLeast(0f))
+                drawText(measured, topLeft = Offset(left, top))
             }
-            val yStep = niceStep(view.height / 8)
-            var y = kotlin.math.ceil(view.yMin / yStep) * yStep
-            while (y <= view.yMax) {
-                drawLine(colors.outlineVariant, Offset(0f, py(y)), Offset(size.width, py(y)))
-                if (kotlin.math.abs(y) > yStep / 2) {
-                    val label = measurer.measure(short(y), labelStyle)
-                    val left = (px(0.0) + 4).coerceIn(0f, (size.width - label.size.width).coerceAtLeast(0f))
-                    drawText(label, topLeft = Offset(left, py(y)))
+
+            /** The chosen spacing, unless it would draw an unreadable number of lines. */
+            fun spacing(chosen: Double?, span: Double, lines: Int) =
+                chosen?.takeIf { span / it <= 100 } ?: niceStep(span / lines)
+
+            if (polar) {
+                val farthest = hypot(maxOf(abs(area.xMin), abs(area.xMax)), maxOf(abs(area.yMin), abs(area.yMax)))
+                val step = spacing(tab.xStep, farthest, 5)
+                val origin = Offset(px(0.0), py(0.0))
+                val scale = size.width / area.width
+                var ring = step
+                var count = 0
+                while (ring <= farthest && count++ < 100) {
+                    drawCircle(colors.outlineVariant, (ring * scale).toFloat(), origin, style = Stroke(1f))
+                    label(ring, px(ring) + 2, py(0.0) + 2)
+                    ring += step
                 }
-                y += yStep
+                for (i in 0 until 12) {
+                    val angle = i * PI / 6
+                    drawLine(colors.outlineVariant, origin, Offset(px(farthest * cos(angle)), py(farthest * sin(angle))))
+                }
+            } else {
+                val xStep = spacing(tab.xStep, area.width, 6)
+                var x = ceil(area.xMin / xStep) * xStep
+                while (x <= area.xMax) {
+                    drawLine(colors.outlineVariant, Offset(px(x), 0f), Offset(px(x), size.height))
+                    label(x, px(x) + 2, py(0.0) + 2)
+                    x += xStep
+                }
+                val yStep = spacing(tab.yStep, area.height, 8)
+                var y = ceil(area.yMin / yStep) * yStep
+                while (y <= area.yMax) {
+                    drawLine(colors.outlineVariant, Offset(0f, py(y)), Offset(size.width, py(y)))
+                    if (abs(y) > yStep / 2) label(y, px(0.0) + 4, py(y))
+                    y += yStep
+                }
             }
             drawLine(colors.onSurface, Offset(px(0.0), 0f), Offset(px(0.0), size.height), strokeWidth = 3f)
             drawLine(colors.onSurface, Offset(0f, py(0.0)), Offset(size.width, py(0.0)), strokeWidth = 3f)
 
             plots.forEach { plot ->
-                val color = Style.graphColors[plot.index % Style.graphColors.size]
                 val path = Path()
-                GraphMath.segments(view, f = plot.f).forEach { segment ->
+                val segments = if (polar) GraphMath.polar(tab.thetaFrom, tab.thetaTo, f = plot.f)
+                else GraphMath.segments(area, f = plot.f)
+                segments.forEach { segment ->
                     path.moveTo(px(segment.first().x), py(segment.first().y))
                     segment.drop(1).forEach { path.lineTo(px(it.x), py(it.y)) }
                 }
-                drawPath(path, color, style = Stroke(width = 2.5.dp.toPx()))
+                drawPath(path, colorOf(plot.index), style = Stroke(width = 2.5.dp.toPx()))
             }
 
-            traceX?.let { at ->
-                drawLine(colors.primary, Offset(px(at), 0f), Offset(px(at), size.height), strokeWidth = 2f)
+            trace?.let { at ->
+                if (polar) {
+                    drawLine(colors.primary, Offset(px(0.0), py(0.0)),
+                        Offset(px(area.width * cos(at)), py(area.width * sin(at))), strokeWidth = 2f)
+                } else {
+                    drawLine(colors.primary, Offset(px(at), 0f), Offset(px(at), size.height), strokeWidth = 2f)
+                }
                 plots.forEach { plot ->
                     val value = plot.f(at)
                     if (value.isFinite()) {
-                        drawCircle(Style.graphColors[plot.index % Style.graphColors.size], 5.dp.toPx(), Offset(px(at), py(value)))
+                        val point = if (polar) Offset(px(value * cos(at)), py(value * sin(at))) else Offset(px(at), py(value))
+                        drawCircle(colorOf(plot.index), 5.dp.toPx(), point)
                     }
                 }
             }
         }
-        traceX?.let { at ->
-            Text("x = ${short(at)}", style = MaterialTheme.typography.labelLarge)
+        trace?.let { at ->
+            Text("${if (polar) "θ" else "x"} = ${short(at)}", style = MaterialTheme.typography.labelLarge)
             plots.forEach { plot ->
                 val value = plot.f(at)
                 Text(
-                    "y${plot.index + 1} = ${if (value.isFinite()) short(value) else "undefined"}",
-                    color = Style.graphColors[plot.index % Style.graphColors.size],
+                    "${if (polar) "r" else "y"}${plot.index + 1} = ${if (value.isFinite()) short(value) else "undefined"}",
+                    color = colorOf(plot.index),
                 )
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            val centreX = view.xMin + view.width / 2
-            val centreY = view.yMin + view.height / 2
-            TextButton(onClick = { onView(view.zoom(1.5, centreX, centreY)) }) { Text("Zoom in") }
-            TextButton(onClick = { onView(view.zoom(1 / 1.5, centreX, centreY)) }) { Text("Zoom out") }
-            TextButton(onClick = { onView(Viewport()); traceX = null }) { Text("Reset") }
+            val centreX = (view.xMin + view.xMax) / 2
+            val centreY = (view.yMin + view.yMax) / 2
+            TextButton(onClick = { model.updateTab(tab.id) { it.copy(view = view.zoom(1.5, centreX, centreY)) } }) {
+                Text("Zoom in")
+            }
+            TextButton(onClick = { model.updateTab(tab.id) { it.copy(view = view.zoom(1 / 1.5, centreX, centreY)) } }) {
+                Text("Zoom out")
+            }
+            TextButton(onClick = { model.updateTab(tab.id) { it.copy(view = it.bounds) }; trace = null }) { Text("Reset") }
         }
         Text("Tap to trace · drag to move · pinch to zoom · radians", style = MaterialTheme.typography.labelSmall)
     }
@@ -243,137 +500,158 @@ private fun niceStep(raw: Double): Double {
     }
 }
 
+/** The same keypad, ALPHA keyboard and editing as the calculator; each line is one function. */
 @Composable
-private fun FunctionEditor(model: AppViewModel, settings: Settings) {
-    var selected by rememberSaveable { mutableIntStateOf(0) }
-    val functions = model.functions
-    val active = selected.coerceIn(0, (functions.size - 1).coerceAtLeast(0))
-    fun replace(index: Int, value: TextFieldValue) {
-        model.updateFunctions(model.functions.toMutableList().also { if (index < it.size) it[index] = value })
-    }
+private fun FunctionEditor(
+    model: AppViewModel,
+    settings: Settings,
+    tab: GraphTab,
+    memories: Map<Char, Double>,
+    modifier: Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    val session = remember(tab.id) { model.graphSession(tab.id) }
+    val state = tab.functions
+    val polar = tab.type == GraphType.POLAR
+    var reopen by remember { mutableIntStateOf(0) }
 
-    Column(Modifier.fillMaxSize()) {
-        Row {
-            TextButton(onClick = { model.update { it.copy(systemKeyboard = !it.systemKeyboard) } }) {
-                Text(if (settings.systemKeyboard) "Keypad" else "⌨ Keyboard")
+    BoxWithConstraints(modifier) {
+        val keypadHeight = maxHeight * 0.55f
+        val widthPx = with(LocalDensity.current) { (maxWidth - 120.dp).toPx() }
+        Column(Modifier.fillMaxSize()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                EditButtons(model, settings, session)
+                TextButton(onClick = session::newLine) { Text("+ Function") }
             }
-            TextButton(
-                enabled = functions.size < Style.graphColors.size,
-                onClick = {
-                    model.updateFunctions(functions + TextFieldValue(""))
-                    selected = functions.size
-                },
-            ) { Text("+ Add function") }
-        }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-            functions.forEachIndexed { index, value ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(14.dp).background(Style.graphColors[index % Style.graphColors.size], CircleShape))
-                    Text(" y${index + 1} = ", fontSize = 18.sp)
-                    ExpressionField(
-                        value = value,
-                        onValueChange = { replace(index, it) },
-                        useSystemKeyboard = settings.systemKeyboard,
-                        textStyle = TextStyle(fontSize = 22.sp),
-                        textAlign = TextAlign.Start,
-                        autoFocus = index == active,
-                        modifier = Modifier
-                            .weight(1f)
-                            .background(
-                                if (index == active) MaterialTheme.colorScheme.surfaceContainerHigh
-                                else MaterialTheme.colorScheme.surface,
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+                state.lines.forEachIndexed { index, line ->
+                    val active = index == state.active
+                    val select = {
+                        session.select(index, Cursor(emptyList(), line.editor.nodes.size))
+                        reopen++
+                    }
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .background(if (active) colors.surfaceContainerHigh else colors.surface)
+                            .clickable { select() }
+                            .padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.size(12.dp).background(colorOf(index), CircleShape))
+                        Text(" ${if (polar) "r" else "y"}${index + 1} = ", fontSize = 18.sp)
+                        Box(Modifier.weight(1f)) {
+                            MathView(
+                                nodes = line.editor.nodes,
+                                size = 24.sp,
+                                color = colors.onSurface,
+                                maxWidth = widthPx,
+                                cursor = if (active) line.editor.cursor else null,
+                                cursorColor = colors.primary,
+                                onTap = { cursor ->
+                                    session.select(index, cursor)
+                                    reopen++
+                                },
                             )
-                            .padding(8.dp)
-                            .onFocusChanged { if (it.isFocused) selected = index },
-                    )
-                    TextButton(onClick = {
-                        model.updateFunctions(functions.filterIndexed { i, _ -> i != index })
-                        selected = 0
-                    }) { Text("✕") }
-                }
-                compile(value.text).second?.let {
-                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelMedium)
+                        }
+                        TextButton(onClick = { session.removeLine(index) }) { Text("✕") }
+                    }
+                    compile(line, memories).second?.let {
+                        Text(it, color = colors.error, style = MaterialTheme.typography.labelMedium)
+                    }
                 }
             }
+            val panel = if (settings.systemKeyboard) Modifier else Modifier.height(keypadHeight)
+            EditorPanel(model, settings, session, if (polar) ScientificKeys.polar else ScientificKeys.graph, panel.fillMaxWidth())
         }
-        if (!settings.systemKeyboard && functions.isNotEmpty()) {
-            Keypad(
-                KeyLayouts.graph,
-                settings,
-                { action -> model.functions.getOrNull(active)?.let { replace(active, applyKey(it, action)) } },
-                Modifier.fillMaxWidth().height(300.dp),
-            )
-        }
+        if (settings.systemKeyboard) KeyboardCapture(reopen, session::type, session::backspace)
     }
 }
 
 @Composable
-private fun PointList(plots: List<Plot>, view: Viewport) {
-    val lines by produceState<List<String>?>(null, plots, view.xMin, view.xMax) {
+private fun PointList(tab: GraphTab, plots: List<Plot>, modifier: Modifier) {
+    val polar = tab.type == GraphType.POLAR
+    val from = if (polar) tab.thetaFrom else tab.view.xMin
+    val to = if (polar) tab.thetaTo else tab.view.xMax
+    val lines by produceState<List<String>?>(null, plots, from, to) {
         value = null
         value = withContext(Dispatchers.Default) {
+            val y = if (polar) "r" else "y"
             buildList {
                 plots.forEach { plot ->
-                    val roots = GraphMath.roots(view.xMin, view.xMax, f = plot.f)
-                    add("y${plot.index + 1} = 0 at: " + if (roots.isEmpty()) "none" else roots.joinToString { short(it) })
+                    val roots = GraphMath.roots(from, to, f = plot.f)
+                    add("$y${plot.index + 1} = 0 at: " + if (roots.isEmpty()) "none" else roots.joinToString { short(it) })
                 }
                 for (i in plots.indices) {
                     for (j in i + 1 until plots.size) {
-                        val points: List<Point> = GraphMath.intersections(view.xMin, view.xMax, plots[i].f, plots[j].f)
-                        val name = "y${plots[i].index + 1} and y${plots[j].index + 1}"
-                        add("$name cross at: " + if (points.isEmpty()) "none" else
-                            points.joinToString { "(${short(it.x)}, ${short(it.y)})" })
+                        val points = GraphMath.intersections(from, to, plots[i].f, plots[j].f)
+                        val name = "$y${plots[i].index + 1} and $y${plots[j].index + 1}"
+                        add("$name meet at: " + if (points.isEmpty()) "none" else points.joinToString {
+                            if (polar) "(θ=${short(it.x)}, r=${short(it.y)})" else "(${short(it.x)}, ${short(it.y)})"
+                        })
                     }
                 }
             }
         }
     }
-    LazyColumn(Modifier.fillMaxSize()) {
+    LazyColumn(modifier) {
         item {
-            Text("Searching x from ${short(view.xMin)} to ${short(view.xMax)}. Move or zoom the plot to change the range.",
-                style = MaterialTheme.typography.labelMedium)
+            Text(
+                if (polar) "Searching θ from ${short(from)} to ${short(to)}."
+                else "Searching x from ${short(from)} to ${short(to)}. Move or zoom the plot to change the range.",
+                style = MaterialTheme.typography.labelMedium,
+            )
         }
         items(lines ?: listOf("Calculating…")) { Text(it, Modifier.padding(vertical = 8.dp)) }
     }
 }
 
 @Composable
-private fun ValueTable(plots: List<Plot>) {
-    var selected by rememberSaveable { mutableIntStateOf(0) }
-    var startText by rememberSaveable { mutableStateOf("-5") }
-    var stepText by rememberSaveable { mutableStateOf("1") }
-    var count by rememberSaveable { mutableDoubleStateOf(21.0) }
+private fun ValueTable(tab: GraphTab, plots: List<Plot>, modifier: Modifier) {
+    var selected by rememberSaveable(tab.id) { mutableIntStateOf(0) }
+    val polar = tab.type == GraphType.POLAR
+    var startText by rememberSaveable(tab.id) { mutableStateOf(if (polar) "0" else "-5") }
+    var stepText by rememberSaveable(tab.id) { mutableStateOf(if (polar) "π÷6" else "1") }
+    var count by rememberSaveable(tab.id) { mutableIntStateOf(21) }
     val plot = plots.firstOrNull { it.index == selected } ?: plots.firstOrNull()
     if (plot == null) {
-        Text("Add a function first.")
+        Text("Add a function first.", modifier)
         return
     }
-    val start = startText.toDoubleOrNull()
-    val step = stepText.toDoubleOrNull()
+    val start = runCatching { ExpressionParser.evaluate(startText) }.getOrNull()
+    val step = runCatching { ExpressionParser.evaluate(stepText) }.getOrNull()
+    val y = if (polar) "r" else "y"
 
-    Column(Modifier.fillMaxSize()) {
-        ChoiceRow(plots, plot, { "y${it.index + 1} = ${it.text}" }, { selected = it.index })
-        Row {
-            listOf("Start" to startText, "Step" to stepText).forEach { (label, text) ->
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = { if (label == "Start") startText = it else stepText = it },
-                    label = { Text(label) },
-                    isError = text.toDoubleOrNull() == null,
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
-                    modifier = Modifier.weight(1f).padding(end = 8.dp).heightIn(min = 56.dp),
-                )
-            }
+    Column(modifier) {
+        ChoiceRow(plots, plot, { "$y${it.index + 1}" }, { selected = it.index })
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = startText,
+                onValueChange = { startText = it },
+                label = { Text("Start") },
+                isError = start == null,
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
+                modifier = Modifier.weight(1f),
+            )
+            OutlinedTextField(
+                value = stepText,
+                onValueChange = { stepText = it },
+                label = { Text("Step") },
+                isError = step == null,
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
+                modifier = Modifier.weight(1f),
+            )
         }
         if (start == null || step == null) return@Column
         LazyColumn(Modifier.weight(1f)) {
-            items((0 until count.toInt()).toList()) { i ->
+            items((0 until count).toList()) { i ->
                 val x = start + step * i
-                val y = plot.f(x)
+                val value = plot.f(x)
                 Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                     Text(NumberFormat.format(x, 10), Modifier.weight(1f))
-                    Text(if (y.isFinite()) NumberFormat.format(y, 10) else "undefined", Modifier.weight(1f))
+                    Text(if (value.isFinite()) NumberFormat.format(value, 10) else "undefined", Modifier.weight(1f))
                 }
             }
             item { TextButton(onClick = { count += 20 }, enabled = count < 500) { Text("Show more") } }

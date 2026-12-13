@@ -5,6 +5,7 @@ app/build.gradle.kts
 app/src/main/AndroidManifest.xml
 app/src/main/kotlin/com/offline/calculator/AppViewModel.kt
 app/src/main/kotlin/com/offline/calculator/MainActivity.kt
+app/src/main/kotlin/com/offline/calculator/calc/EditorSession.kt
 app/src/main/kotlin/com/offline/calculator/calc/Notebook.kt
 app/src/main/kotlin/com/offline/calculator/calc/ScientificKeys.kt
 app/src/main/kotlin/com/offline/calculator/convert/Units.kt
@@ -15,15 +16,18 @@ app/src/main/kotlin/com/offline/calculator/engine/InputEditor.kt
 app/src/main/kotlin/com/offline/calculator/engine/NumberFormat.kt
 app/src/main/kotlin/com/offline/calculator/engine/Numerics.kt
 app/src/main/kotlin/com/offline/calculator/graph/GraphMath.kt
+app/src/main/kotlin/com/offline/calculator/graph/GraphTabs.kt
 app/src/main/kotlin/com/offline/calculator/mathedit/Editor.kt
 app/src/main/kotlin/com/offline/calculator/mathedit/MathCode.kt
 app/src/main/kotlin/com/offline/calculator/mathedit/MathLayout.kt
 app/src/main/kotlin/com/offline/calculator/mathedit/MathModel.kt
 app/src/main/kotlin/com/offline/calculator/ui/CalculatorApp.kt
 app/src/main/kotlin/com/offline/calculator/ui/common/Components.kt
+app/src/main/kotlin/com/offline/calculator/ui/common/EditorPanel.kt
 app/src/main/kotlin/com/offline/calculator/ui/common/KeyLayouts.kt
 app/src/main/kotlin/com/offline/calculator/ui/common/KeyboardCapture.kt
 app/src/main/kotlin/com/offline/calculator/ui/common/MathView.kt
+app/src/main/kotlin/com/offline/calculator/ui/common/QuestionDialog.kt
 app/src/main/kotlin/com/offline/calculator/ui/common/ScientificKeypad.kt
 app/src/main/kotlin/com/offline/calculator/ui/screens/CalculatorScreen.kt
 app/src/main/kotlin/com/offline/calculator/ui/screens/ConverterScreen.kt
@@ -41,6 +45,7 @@ app/src/main/res/values/themes.xml
 app/src/main/res/xml/data_extraction_rules.xml
 app/src/test/kotlin/com/offline/calculator/CalculatorTest.kt
 app/src/test/kotlin/com/offline/calculator/NotebookTest.kt
+app/src/test/kotlin/com/offline/calculator/SessionTest.kt
 build.gradle.kts
 gradle.properties
 gradle/wrapper/gradle-wrapper.jar
