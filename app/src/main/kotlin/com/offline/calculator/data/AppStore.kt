@@ -28,7 +28,8 @@ data class Settings(
     val keyTextScale: Float = 1f,
     val haptics: Boolean = true,
     val angleMode: AngleMode = AngleMode.DEG,
-    val scientific: Boolean = false,
+    /** Which keypad layout is showing: function keys or number pad. */
+    val functionKeys: Boolean = false,
     val systemKeyboard: Boolean = false,
 )
 
@@ -51,6 +52,7 @@ class AppStore(private val context: Context) {
         val systemKeyboard = booleanPreferencesKey("systemKeyboard")
         val history = stringPreferencesKey("history")
         val functions = stringPreferencesKey("functions")
+        val notebook = stringPreferencesKey("notebook")
     }
 
     private val data: Flow<Preferences> = context.dataStore.data.catch {
@@ -67,7 +69,7 @@ class AppStore(private val context: Context) {
             keyTextScale = p[Keys.textScale] ?: d.keyTextScale,
             haptics = p[Keys.haptics] ?: d.haptics,
             angleMode = enumOr(p[Keys.angle], d.angleMode),
-            scientific = p[Keys.scientific] ?: d.scientific,
+            functionKeys = p[Keys.scientific] ?: d.functionKeys,
             systemKeyboard = p[Keys.systemKeyboard] ?: d.systemKeyboard,
         )
     }
@@ -79,6 +81,11 @@ class AppStore(private val context: Context) {
         p[Keys.functions]?.split('\n') ?: listOf("sin(x)")
     }
 
+    /** The calculator lines and memories, as written by NotebookCodec. */
+    val notebook: Flow<String> = data.map { it[Keys.notebook].orEmpty() }
+
+    suspend fun saveNotebook(text: String) = write { it[Keys.notebook] = text }
+
     suspend fun save(settings: Settings) = write {
         it[Keys.theme] = settings.themeMode.name
         it[Keys.accent] = settings.accent.name
@@ -87,7 +94,7 @@ class AppStore(private val context: Context) {
         it[Keys.textScale] = settings.keyTextScale
         it[Keys.haptics] = settings.haptics
         it[Keys.angle] = settings.angleMode.name
-        it[Keys.scientific] = settings.scientific
+        it[Keys.scientific] = settings.functionKeys
         it[Keys.systemKeyboard] = settings.systemKeyboard
     }
 

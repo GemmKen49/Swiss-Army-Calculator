@@ -30,18 +30,6 @@ object InputEditor {
         return Edit(current.text.removeRange(from - length, from), from - length)
     }
 
-    /**
-     * What a key press does right after "=": operators continue from the result,
-     * anything else starts a new expression.
-     */
-    fun afterResult(result: String, value: String): Edit {
-        val continues = value in setOf("+", "−", "×", "÷", "^", "^2", "!", "%", "mod", "nCr", "nPr")
-        if (!continues) return insert(Edit("", 0), value)
-        val needsBrackets = (result.startsWith("-") || 'E' in result) && value.first() in "^!%"
-        val base = if (needsBrackets) "($result)" else result
-        return insert(Edit(base, base.length), value)
-    }
-
     private fun bounds(edit: Edit): Pair<Int, Int> {
         val a = edit.start.coerceIn(0, edit.text.length)
         val b = edit.end.coerceIn(0, edit.text.length)

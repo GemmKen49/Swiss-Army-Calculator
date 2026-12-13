@@ -8,16 +8,19 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.offline.calculator.calc.Cmd
+import com.offline.calculator.calc.Notebook
+import com.offline.calculator.calc.NotebookCodec
+import com.offline.calculator.calc.NotebookLogic
+import com.offline.calculator.calc.Outcome
+import com.offline.calculator.calc.Prompt
+import com.offline.calculator.calc.SciKey
 import com.offline.calculator.data.AppStore
 import com.offline.calculator.data.HistoryEntry
 import com.offline.calculator.data.Settings
-import com.offline.calculator.engine.CalcException
-import com.offline.calculator.engine.EvalContext
-import com.offline.calculator.engine.ExpressionParser
-import com.offline.calculator.engine.InputEditor
-import com.offline.calculator.engine.NumberFormat
-import com.offline.calculator.ui.common.KeyAction
-import com.offline.calculator.ui.common.applyKey
+import com.offline.calculator.mathedit.Cursor
+import com.offline.calculator.mathedit.MathCodec
+import com.offline.calculator.mathedit.Node
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
@@ -29,14 +32,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     val settings = store.settings.stateIn(viewModelScope, SharingStarted.Eagerly, Settings())
     val history = store.history.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    var input by mutableStateOf(TextFieldValue(""))
+    var notebook by mutableStateOf(Notebook())
         private set
-    var error by mutableStateOf<String?>(null)
+    var prompt by mutableStateOf<Prompt?>(null)
         private set
-    /** Set after "=", so the next key starts fresh or continues from the answer. */
-    var result by mutableStateOf<String?>(null)
-        private set
-    private var answer: Double? = null
 
     var functions by mutableStateOf(listOf(TextFieldValue("sin(x)")))
         private set
@@ -44,7 +43,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     init {
         viewModelScope.launch {
             functions = store.functions.first().map { TextFieldValue(it, TextRange(it.length)) }
-            answer = store.history.first().firstOrNull()?.result?.toDoubleOrNull()
+            notebook = NotebookCodec.decode(store.notebook.first())
         }
     }
 
@@ -52,56 +51,70 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { store.save(change(settings.value)) }
     }
 
-    private fun context() = EvalContext(angle = settings.value.angleMode, ans = answer)
+    private fun logic() = NotebookLogic(settings.value.angleMode)
 
-    /** Live result shown while typing; null when the input is incomplete. */
-    fun preview(): String? {
-        val text = input.text
-        if (result != null || text.isBlank() || text.toDoubleOrNull() != null) return null
-        return try {
-            NumberFormat.format(ExpressionParser.evaluate(text, context()))
-        } catch (_: CalcException) {
-            null
-        }
+    fun preview(): String? = logic().preview(notebook)
+
+    fun press(key: SciKey) = apply(logic().press(notebook, key))
+
+    fun run(command: Cmd) {
+        prompt = null
+        apply(logic().run(notebook, command))
     }
 
-    fun onTextChange(value: TextFieldValue) {
-        if (value.text != input.text) {
-            result = null
-            error = null
-        }
-        input = value
+    fun type(char: Char) = apply(logic().type(notebook, char))
+
+    fun backspace() = change(logic().delete(notebook))
+
+    fun toggleShift() {
+        notebook = notebook.copy(shift = !notebook.shift, alpha = false)
     }
 
-    fun onKey(action: KeyAction) {
-        error = null
-        if (action == KeyAction.Equals) {
-            evaluate()
-            return
-        }
-        val previous = result
-        result = null
-        input = if (previous != null && action is KeyAction.Insert) {
-            val edit = InputEditor.afterResult(previous, action.text)
-            TextFieldValue(edit.text, TextRange(edit.start))
-        } else {
-            applyKey(input, action)
-        }
+    fun toggleAlpha() {
+        notebook = notebook.copy(alpha = !notebook.alpha, shift = false)
     }
 
-    private fun evaluate() {
-        val expression = input.text
-        if (expression.isBlank() || result != null) return
-        try {
-            val value = ExpressionParser.evaluate(expression, context())
-            val text = NumberFormat.format(value)
-            answer = value
-            result = text
-            input = TextFieldValue(text, TextRange(text.length))
-            record(expression, text)
-        } catch (e: CalcException) {
-            error = e.message
-        }
+    fun left() = change(logic().left(notebook))
+
+    fun right() = change(logic().right(notebook))
+
+    fun vertical(up: Boolean) = change(logic().vertical(notebook, up))
+
+    fun newLine() = change(logic().newLine(notebook))
+
+    fun select(line: Int, cursor: Cursor) = change(logic().select(notebook, line, cursor))
+
+    fun dismissPrompt() {
+        prompt = null
+    }
+
+    fun calculateWith(values: Map<Char, Double>) {
+        prompt = null
+        apply(logic().calculateWith(notebook, values))
+    }
+
+    fun clearLines() {
+        prompt = null
+        change(logic().clearLines(notebook))
+    }
+
+    fun clearMemories() {
+        prompt = null
+        change(notebook.copy(variables = emptyMap(), ans = null))
+    }
+
+    private fun apply(outcome: Outcome) {
+        change(outcome.state)
+        outcome.prompt?.let { prompt = it }
+        outcome.record?.let { record(it.expression, it.result) }
+    }
+
+    private fun change(next: Notebook) {
+        val before = notebook
+        notebook = next
+        val changed = before.lines != next.lines || before.active != next.active ||
+            before.variables != next.variables || before.ans != next.ans
+        if (changed) viewModelScope.launch { store.saveNotebook(NotebookCodec.encode(next)) }
     }
 
     fun record(expression: String, value: String) {
@@ -110,10 +123,29 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun use(text: String) {
-        input = TextFieldValue(text, TextRange(text.length))
-        result = null
-        error = null
+    /** Puts a past expression back on a line of its own. */
+    fun useExpression(expression: String) {
+        val nodes = if (expression.startsWith(MathCodec.PREFIX)) {
+            MathCodec.decode(expression)
+        } else {
+            MathCodec.fromText(expression)
+        }
+        change(logic().load(notebook, nodes))
+    }
+
+    /** Inserts a past result at the cursor. */
+    fun useResult(result: String) {
+        val number = result.toDoubleOrNull()
+        val nodes = MathCodec.fromText(result)
+        var next = notebook
+        // Brackets keep a negative or E-notation value together, for example under a power.
+        val wrapped = if (number != null && (number < 0 || 'E' in result)) {
+            listOf(Node.Token("(")) + nodes + Node.Token(")")
+        } else {
+            nodes
+        }
+        wrapped.forEach { next = logic().run(next, Cmd.Type(it as Node.Token)).state }
+        change(next)
     }
 
     fun delete(entry: HistoryEntry) {

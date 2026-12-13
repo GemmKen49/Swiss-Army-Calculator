@@ -73,9 +73,6 @@ class CalculatorTest {
         val sine = InputEditor.insert(InputEditor.Edit("2+", 2), "sin(")
         assertEquals("2+sin(", sine.text)
         assertEquals("2+", InputEditor.backspace(sine).text)
-        assertEquals("5+", InputEditor.afterResult("5", "+").text)
-        assertEquals("7", InputEditor.afterResult("5", "7").text)
-        assertEquals("(-4)^2", InputEditor.afterResult("-4", "^2").text)
         assertEquals("2×10^", InputEditor.insert(InputEditor.Edit("2", 1), "10^").text)
         assertEquals("ac", InputEditor.backspace(InputEditor.Edit("abc", 1, 2)).text)
     }

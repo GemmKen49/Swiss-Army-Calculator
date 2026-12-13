@@ -35,9 +35,16 @@ object Style {
         Color(0xFFFB8C00), Color(0xFF8E24AA), Color(0xFF00ACC1),
     )
 
+    /** Small labels above keys for SHIFT and ALPHA. */
+    fun shiftColor(dark: Boolean) = if (dark) Color(0xFFF2C94C) else Color(0xFF8A6100)
+    fun alphaColor(dark: Boolean) = if (dark) Color(0xFFFF7A9C) else Color(0xFFC2185B)
+
+    val calculatorKeyTextSize = 20.sp
+    val calculatorKeyLabelSize = 10.sp
+    val mathSize = 30.sp
+    val answerSize = 26.sp
+
     val keyTextSize = 26.sp
     val scientificKeyTextSize = 17.sp
-    val expressionTextSize = 40.sp
-    val resultTextSize = 26.sp
     val screenPadding = 12.dp
 }

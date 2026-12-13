@@ -57,10 +57,7 @@ fun CalculatorApp(model: AppViewModel, settings: Settings) {
                 Tab.CALCULATOR -> CalculatorScreen(model, settings)
                 Tab.GRAPH -> GraphScreen(model, settings)
                 Tab.CONVERT -> ConverterScreen(model, settings)
-                Tab.HISTORY -> HistoryScreen(model) { text ->
-                    model.use(text)
-                    tab = Tab.CALCULATOR
-                }
+                Tab.HISTORY -> HistoryScreen(model) { tab = Tab.CALCULATOR }
                 Tab.SETTINGS -> SettingsScreen(model, settings)
             }
         }

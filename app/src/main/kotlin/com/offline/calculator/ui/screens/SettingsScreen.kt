@@ -23,14 +23,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.offline.calculator.AppViewModel
+import com.offline.calculator.calc.ScientificKeys
 import com.offline.calculator.data.Accent
 import com.offline.calculator.data.KeyShape
 import com.offline.calculator.data.Settings
 import com.offline.calculator.data.ThemeMode
 import com.offline.calculator.engine.AngleMode
 import com.offline.calculator.ui.common.ChoiceRow
-import com.offline.calculator.ui.common.KeyLayouts
-import com.offline.calculator.ui.common.Keypad
+import com.offline.calculator.ui.common.ScientificKeypad
 import com.offline.calculator.ui.theme.Style
 
 private fun pretty(value: Enum<*>) = value.name.lowercase().replaceFirstChar { it.uppercase() }
@@ -60,11 +60,11 @@ fun SettingsScreen(model: AppViewModel, settings: Settings) {
         }
 
         Text("Preview", style = MaterialTheme.typography.titleMedium)
-        Keypad(KeyLayouts.basic.takeLast(2), settings, {}, Modifier.fillMaxWidth().height(140.dp))
+        ScientificKeypad(ScientificKeys.numbers.takeLast(2), settings, {}, Modifier.fillMaxWidth().height(130.dp))
 
         TextButton(onClick = {
             model.update {
-                Settings(angleMode = it.angleMode, scientific = it.scientific, systemKeyboard = it.systemKeyboard)
+                Settings(angleMode = it.angleMode, functionKeys = it.functionKeys, systemKeyboard = it.systemKeyboard)
             }
         }) { Text("Reset appearance") }
     }

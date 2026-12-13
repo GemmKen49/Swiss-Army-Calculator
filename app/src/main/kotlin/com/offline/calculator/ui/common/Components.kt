@@ -47,7 +47,6 @@ fun applyKey(value: TextFieldValue, action: KeyAction): TextFieldValue {
         is KeyAction.Insert -> InputEditor.insert(current, action.text)
         KeyAction.Backspace -> InputEditor.backspace(current)
         KeyAction.Clear -> InputEditor.Edit("", 0)
-        KeyAction.Equals -> current
     }
     return TextFieldValue(next.text, TextRange(next.start, next.end))
 }
@@ -113,7 +112,6 @@ fun Keypad(rows: List<List<Key>>, settings: Settings, onKey: (KeyAction) -> Unit
                         KeyStyle.OPERATOR -> colors.secondaryContainer to colors.onSecondaryContainer
                         KeyStyle.FUNCTION -> colors.surfaceContainerLow to colors.primary
                         KeyStyle.ACTION -> colors.tertiaryContainer to colors.onTertiaryContainer
-                        KeyStyle.EQUALS -> colors.primary to colors.onPrimary
                     }
                     Surface(
                         onClick = {

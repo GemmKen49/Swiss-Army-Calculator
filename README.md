@@ -2,8 +2,8 @@
 
 Android calculator (Kotlin, Jetpack Compose), Android 12+. No permissions, no internet.
 
-Basic and scientific calculator, graphing (trace, roots, intersections, table),
-unit conversion, persistent history (last 500), customisable look.
+Scientific calculator with textbook display and several answer lines, graphing (trace,
+roots, intersections, table), unit conversion, persistent history (last 500), customisable look.
 
 ## First-time setup
 1. Repo **Settings > Secrets and variables > Actions > New repository secret**:
@@ -24,10 +24,20 @@ files in `.github/workflows`; replace `build.yml` by hand when a new one is prov
 | What | Where |
 |---|---|
 | Colours, button shapes, text sizes | `app/src/main/kotlin/com/offline/calculator/ui/theme/Style.kt` |
-| Which keys appear and where | `.../ui/common/KeyLayouts.kt` |
+| Calculator keys and their SHIFT / ALPHA functions | `.../calc/ScientificKeys.kt` |
+| Graph and converter keys | `.../ui/common/KeyLayouts.kt` |
 | Units and categories | `.../convert/Units.kt` |
 
 Theme, colour, button shape, spacing and text size can also be changed in the app.
+
+## Using the calculator
+- The keypad has two layouts: number pad and function keys. Switch with `ƒ(x)` / `123`.
+- Gold labels need SHIFT, red labels need ALPHA.
+- `⏎` adds a line. After `=`, the next key starts a new line; an operator starts it with `Ans`.
+- ∫, d/dx and Σ use `X`. Set the angle unit to RAD for calculus with trigonometry.
+- SOLVE (SHIFT CALC) solves for `X`; type `=` with ALPHA CALC. CALC asks for each memory's value.
+- STO / RCL then a red letter (A–F, X, Y, M) saves or recalls a memory.
+- Not included: matrix, vector, statistics, complex and base-N modes.
 
 ## Notes
 - Graphs always use radians; the DEG/RAD switch applies to the calculator.

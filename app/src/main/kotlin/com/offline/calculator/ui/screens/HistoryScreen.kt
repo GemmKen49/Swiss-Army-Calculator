@@ -24,12 +24,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.offline.calculator.AppViewModel
+import com.offline.calculator.mathedit.MathCodec
+import com.offline.calculator.ui.common.MathView
 import com.offline.calculator.ui.theme.Style
 import java.text.DateFormat
 import java.util.Date
 
 @Composable
-fun HistoryScreen(model: AppViewModel, onUse: (String) -> Unit) {
+fun HistoryScreen(model: AppViewModel, onUsed: () -> Unit) {
     val history by model.history.collectAsStateWithLifecycle()
     var confirmClear by remember { mutableStateOf(false) }
     val dates = remember { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT) }
@@ -45,14 +47,31 @@ fun HistoryScreen(model: AppViewModel, onUse: (String) -> Unit) {
                 // Conversions are a record only; calculations can be tapped back into the calculator.
                 val reusable = "→" !in entry.expression
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    val use = {
+                        model.useExpression(entry.expression)
+                        onUsed()
+                    }
                     Column(
-                        Modifier.weight(1f).clickable(enabled = reusable) { onUse(entry.expression) }.padding(vertical = 8.dp),
+                        Modifier.weight(1f).clickable(enabled = reusable, onClick = use).padding(vertical = 8.dp),
                     ) {
                         Text(dates.format(Date(entry.time)), style = MaterialTheme.typography.labelSmall)
-                        Text(entry.expression)
+                        if (entry.expression.startsWith(MathCodec.PREFIX)) {
+                            val nodes = remember(entry.expression) { MathCodec.decode(entry.expression) }
+                            MathView(
+                                nodes, 20.sp, MaterialTheme.colorScheme.onSurface, maxWidth = 650f,
+                                // Tapping the drawing does the same as tapping the rest of the entry.
+                                onTap = { use() },
+                            )
+                        } else {
+                            Text(entry.expression)
+                        }
                         Text("= ${entry.result}", fontSize = 22.sp, color = MaterialTheme.colorScheme.primary)
                     }
-                    TextButton(onClick = { onUse(entry.result) }) { Text("Use") }
+                    // Only plain numbers can be inserted; "X = 2" and the like are records.
+                    TextButton(
+                        onClick = { model.useResult(entry.result); onUsed() },
+                        enabled = entry.result.toDoubleOrNull() != null,
+                    ) { Text("Use") }
                     TextButton(onClick = { model.delete(entry) }) { Text("✕") }
                 }
                 HorizontalDivider(Modifier.fillMaxWidth())

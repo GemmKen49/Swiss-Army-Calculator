@@ -1,8 +1,11 @@
 package com.offline.calculator.engine
 
+import java.math.BigDecimal
+import java.math.MathContext
 import kotlin.math.*
+import kotlin.random.Random
 
-enum class AngleMode { DEG, RAD }
+enum class AngleMode { DEG, RAD, GRA }
 
 class CalcException(message: String) : Exception(message)
 
@@ -11,16 +14,34 @@ data class EvalContext(
     val angle: AngleMode = AngleMode.RAD,
     val x: Double? = null,
     val ans: Double? = null,
+    /** Stored memories A–F, X, Y and M. An unset memory reads as 0. */
+    val variables: Map<Char, Double> = emptyMap(),
+    /** Values a function wants stored afterwards (Pol and Rec write X and Y). */
+    val outputs: MutableMap<Char, Double> = mutableMapOf(),
+    val random: Random = Random.Default,
+    /** Shared limit on repeated evaluations, so ∫ and Σ can never freeze the app. */
+    val budget: Budget = Budget(),
 )
 
+class Budget(private var left: Int = 2_000_000) {
+    fun spend() {
+        if (--left < 0) throw CalcException("Calculation is too complex")
+    }
+}
+
 /** A parsed expression. Parse once, evaluate many times (used by the graph). */
-fun interface Expression {
-    fun eval(context: EvalContext): Double
+class Expression(
+    /** Memories the text refers to, used by CALC to ask for values. */
+    val variables: Set<Char>,
+    private val body: (EvalContext) -> Double,
+) {
+    fun eval(context: EvalContext): Double = body(context)
 }
 
 /** Recursive descent parser. Precedence, low to high: + −, × ÷ mod, nCr nPr, unary −, ^, ! % */
 object ExpressionParser {
-    private const val MAX_LENGTH = 500
+    private const val MAX_LENGTH = 1000
+    const val VARIABLES = "ABCDEFXYM"
 
     private val functions: Map<String, (Double, AngleMode) -> Double> = mapOf(
         "sin" to { v, m -> snap(sin(toRadians(v, m))) },
@@ -41,15 +62,27 @@ object ExpressionParser {
         "cbrt" to { v, _ -> Math.cbrt(v) },
         "abs" to { v, _ -> abs(v) },
         "exp" to { v, _ -> exp(v) },
+        "rnd" to { v, _ -> BigDecimal(v).round(MathContext(10)).toDouble() },
+        // "This value is in degrees / radians / gradians": convert to the current unit.
+        "deg" to { v, m -> fromRadians(v * PI / 180.0, m) },
+        "rad" to { v, m -> fromRadians(v, m) },
+        "gra" to { v, m -> fromRadians(v * PI / 200.0, m) },
     )
 
-    private val words = (functions.keys + listOf("mod", "ncr", "npr", "ans", "pi", "e", "x"))
+    /** Functions taking several comma separated values. */
+    private val multi = mapOf(
+        "root" to 2, "logb" to 2, "integ" to 3, "sigma" to 3, "deriv" to 2,
+        "pol" to 2, "rec" to 2, "ranint" to 2,
+    )
+
+    private val words = (functions.keys + multi.keys + listOf("mod", "ncr", "npr", "ans", "ran#", "pi", "e", "x"))
         .sortedByDescending { it.length }
 
     private sealed interface Token {
         data class Number(val value: Double) : Token
         data class Word(val name: String) : Token
         data class Symbol(val char: Char) : Token
+        data class Variable(val name: Char) : Token
     }
 
     private class Node(val isPercent: Boolean = false, val eval: (EvalContext) -> Double) {
@@ -62,7 +95,7 @@ object ExpressionParser {
         val parser = Parser(tokenize(source))
         val root = parser.expression()
         parser.expectEnd()
-        return Expression { context -> root.eval(context) }
+        return Expression(parser.used) { context -> root.eval(context) }
     }
 
     /** Parses and evaluates, rejecting results that are not finite numbers. */
@@ -93,21 +126,46 @@ object ExpressionParser {
                         }
                     }
                     val text = source.substring(start, i).replace('−', '-')
-                    tokens += Token.Number(text.toDoubleOrNull() ?: throw CalcException("Invalid number: $text"))
+                    var value = text.toDoubleOrNull() ?: throw CalcException("Invalid number: $text")
+                    // 12°30°15° is degrees, minutes and seconds.
+                    if (i < source.length && source[i] == '°') {
+                        i++
+                        var divisor = 60.0
+                        while (divisor <= 3600.0) {
+                            var j = i
+                            while (j < source.length && (source[j].isAsciiDigit() || source[j] == '.')) j++
+                            if (j == i || j >= source.length || source[j] != '°') break
+                            value += (source.substring(i, j).toDoubleOrNull()
+                                ?: throw CalcException("Invalid number")) / divisor
+                            divisor *= 60.0
+                            i = j + 1
+                        }
+                    }
+                    tokens += Token.Number(value)
                 }
                 c == 'π' -> { tokens += Token.Word("pi"); i++ }
                 c.isLetter() -> {
-                    val word = words.firstOrNull { source.startsWith(it, i, ignoreCase = true) }
-                        ?: throw CalcException("Unknown name at \"${source.substring(i).take(8)}\"")
-                    tokens += Token.Word(word)
-                    i += word.length
+                    // A capital A–F, X, Y or M is a memory unless it starts a longer name such as "Cos".
+                    val variable = c in VARIABLES
+                    val word = words.firstOrNull {
+                        (!variable || it.length > 1) && source.startsWith(it, i, ignoreCase = true)
+                    }
+                    if (word != null) {
+                        tokens += Token.Word(word)
+                        i += word.length
+                    } else if (variable) {
+                        tokens += Token.Variable(c)
+                        i++
+                    } else {
+                        throw CalcException("Unknown name at \"${source.substring(i).take(8)}\"")
+                    }
                 }
                 else -> {
                     val symbol = when (c) {
                         '*', '·' -> '×'
                         '/' -> '÷'
                         '-', '–' -> '−'
-                        '+', '−', '×', '÷', '^', '!', '%', '(', ')', '√' -> c
+                        '+', '−', '×', '÷', '^', '!', '%', '(', ')', '√', ',' -> c
                         else -> throw CalcException("Unexpected \"$c\"")
                     }
                     tokens += Token.Symbol(symbol)
@@ -123,6 +181,9 @@ object ExpressionParser {
     private class Parser(private val tokens: List<Token>) {
         private var position = 0
         private var depth = 0
+        val used = mutableSetOf<Char>()
+        /** Greater than 0 while inside ∫, Σ or d/dx, where X is the running value. */
+        private var bound = 0
 
         private fun peek(): Token? = tokens.getOrNull(position)
         private fun isSymbol(char: Char) = (peek() as? Token.Symbol)?.char == char
@@ -173,6 +234,7 @@ object ExpressionParser {
         private fun startsImplicitFactor(): Boolean = when (val token = peek()) {
             is Token.Number -> false
             is Token.Word -> token.name !in setOf("mod", "ncr", "npr")
+            is Token.Variable -> true
             is Token.Symbol -> token.char == '(' || token.char == '√'
             null -> false
         }
@@ -230,6 +292,70 @@ object ExpressionParser {
                     else -> throw CalcException("Check the expression")
                 }
                 is Token.Word -> word(token.name)
+                is Token.Variable -> variable(token.name)
+            }
+        }
+
+        private fun variable(name: Char): Node {
+            if (name != 'X' || bound == 0) used += name
+            return Node { context ->
+                // In a graph, integral or sum, X follows the running value.
+                (if (name == 'X') context.x else null) ?: context.variables[name] ?: 0.0
+            }
+        }
+
+        private fun arguments(name: String, count: Int): Node {
+            if (!take('(')) throw CalcException("Put ( after $name")
+            if (++depth > 100) throw CalcException("Expression is too deeply nested")
+            val binds = name == "integ" || name == "sigma" || name == "deriv"
+            val args = List(count) { index ->
+                if (index > 0 && !take(',')) throw CalcException("$name needs $count values")
+                if (binds && index == 0) bound++
+                val argument = expression()
+                if (binds && index == 0) bound--
+                argument
+            }
+            if (!take(')') && position < tokens.size) throw CalcException("Missing )")
+            depth--
+            val a = args[0]
+            val b = args[1]
+            fun at(context: EvalContext): (Double) -> Double = { t ->
+                context.budget.spend()
+                a.eval(context.copy(x = t))
+            }
+            return when (name) {
+                "integ" -> Node { Numerics.integrate(b.eval(it), args[2].eval(it), at(it)) }
+                "sigma" -> Node { Numerics.sum(b.eval(it), args[2].eval(it), at(it)) }
+                "deriv" -> Node { Numerics.derivative(b.eval(it), at(it)) }
+                "root" -> Node { nthRoot(a.eval(it), b.eval(it)) }
+                "logb" -> Node {
+                    val base = a.eval(it)
+                    if (base <= 0 || base == 1.0) Double.NaN else ln(b.eval(it)) / ln(base)
+                }
+                "pol" -> Node {
+                    val x = a.eval(it)
+                    val y = b.eval(it)
+                    val r = hypot(x, y)
+                    it.outputs['X'] = r
+                    it.outputs['Y'] = fromRadians(atan2(y, x), it.angle)
+                    r
+                }
+                "rec" -> Node {
+                    val r = a.eval(it)
+                    val angle = toRadians(b.eval(it), it.angle)
+                    val x = snap(r * cos(angle))
+                    it.outputs['X'] = x
+                    it.outputs['Y'] = snap(r * sin(angle))
+                    x
+                }
+                else -> Node {
+                    val low = a.eval(it)
+                    val high = b.eval(it)
+                    if (low != floor(low) || high != floor(high) || low > high || high - low > 1e9) {
+                        throw CalcException("RanInt needs two whole numbers, low then high")
+                    }
+                    low + it.random.nextInt((high - low).toInt() + 1)
+                }
             }
         }
 
@@ -249,21 +375,35 @@ object ExpressionParser {
                 val argument = group()
                 return Node { function(argument.eval(it), it.angle) }
             }
+            multi[name]?.let { return arguments(name, it) }
             return when (name) {
+                "ran#" -> Node { it.random.nextInt(1000) / 1000.0 }
                 "pi" -> Node { PI }
                 "e" -> Node { E }
-                "x" -> Node { it.x ?: throw CalcException("x is only for graphs. Use × to multiply") }
+                "x" -> Node { it.x ?: throw CalcException("x is for graphs, ∫ and Σ. Use × to multiply") }
                 "ans" -> Node { it.ans ?: throw CalcException("No previous answer yet") }
                 else -> throw CalcException("Check the expression")
             }
         }
     }
 
-    private fun toRadians(value: Double, mode: AngleMode) =
-        if (mode == AngleMode.DEG) value * PI / 180.0 else value
+    private fun toRadians(value: Double, mode: AngleMode) = when (mode) {
+        AngleMode.DEG -> value * PI / 180.0
+        AngleMode.GRA -> value * PI / 200.0
+        AngleMode.RAD -> value
+    }
 
-    private fun fromRadians(value: Double, mode: AngleMode) =
-        if (mode == AngleMode.DEG) value * 180.0 / PI else value
+    private fun fromRadians(value: Double, mode: AngleMode) = when (mode) {
+        AngleMode.DEG -> value * 180.0 / PI
+        AngleMode.GRA -> value * 200.0 / PI
+        AngleMode.RAD -> value
+    }
+
+    private fun nthRoot(n: Double, value: Double): Double {
+        if (n == 0.0) return Double.NaN
+        // Odd roots of negative numbers are real.
+        return if (value < 0 && n == floor(n) && n.mod(2.0) == 1.0) -(-value).pow(1 / n) else value.pow(1 / n)
+    }
 
     /** Removes floating point noise such as sin(π) = 1.2e-16. */
     private fun snap(value: Double) = if (abs(value) < 1e-15) 0.0 else value
