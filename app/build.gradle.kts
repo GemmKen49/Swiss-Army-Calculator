@@ -8,7 +8,12 @@ val keystorePath: String? = System.getenv("KEYSTORE_FILE")
 
 android {
     namespace = "com.offline.calculator"
-    compileSdk = 37
+    // Compose 1.13 needs API 37.1 or later to compile.
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
 
     defaultConfig {
         applicationId = "com.offline.calculator"
