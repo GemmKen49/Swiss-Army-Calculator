@@ -1,0 +1,295 @@
+package com.offline.calculator.engine
+
+import kotlin.math.*
+
+enum class AngleMode { DEG, RAD }
+
+class CalcException(message: String) : Exception(message)
+
+/** Values available while an expression is evaluated. */
+data class EvalContext(
+    val angle: AngleMode = AngleMode.RAD,
+    val x: Double? = null,
+    val ans: Double? = null,
+)
+
+/** A parsed expression. Parse once, evaluate many times (used by the graph). */
+fun interface Expression {
+    fun eval(context: EvalContext): Double
+}
+
+/** Recursive descent parser. Precedence, low to high: + −, × ÷ mod, nCr nPr, unary −, ^, ! % */
+object ExpressionParser {
+    private const val MAX_LENGTH = 500
+
+    private val functions: Map<String, (Double, AngleMode) -> Double> = mapOf(
+        "sin" to { v, m -> snap(sin(toRadians(v, m))) },
+        "cos" to { v, m -> snap(cos(toRadians(v, m))) },
+        "tan" to { v, m -> tangent(toRadians(v, m)) },
+        "asin" to { v, m -> fromRadians(asin(v), m) },
+        "acos" to { v, m -> fromRadians(acos(v), m) },
+        "atan" to { v, m -> fromRadians(atan(v), m) },
+        "sinh" to { v, _ -> sinh(v) },
+        "cosh" to { v, _ -> cosh(v) },
+        "tanh" to { v, _ -> tanh(v) },
+        "asinh" to { v, _ -> asinh(v) },
+        "acosh" to { v, _ -> acosh(v) },
+        "atanh" to { v, _ -> atanh(v) },
+        "ln" to { v, _ -> ln(v) },
+        "log" to { v, _ -> log10(v) },
+        "sqrt" to { v, _ -> sqrt(v) },
+        "cbrt" to { v, _ -> Math.cbrt(v) },
+        "abs" to { v, _ -> abs(v) },
+        "exp" to { v, _ -> exp(v) },
+    )
+
+    private val words = (functions.keys + listOf("mod", "ncr", "npr", "ans", "pi", "e", "x"))
+        .sortedByDescending { it.length }
+
+    private sealed interface Token {
+        data class Number(val value: Double) : Token
+        data class Word(val name: String) : Token
+        data class Symbol(val char: Char) : Token
+    }
+
+    private class Node(val isPercent: Boolean = false, val eval: (EvalContext) -> Double) {
+        fun isolated() = if (isPercent) Node(false, eval) else this
+    }
+
+    fun parse(source: String): Expression {
+        if (source.isBlank()) throw CalcException("Enter an expression")
+        if (source.length > MAX_LENGTH) throw CalcException("Expression is too long")
+        val parser = Parser(tokenize(source))
+        val root = parser.expression()
+        parser.expectEnd()
+        return Expression { context -> root.eval(context) }
+    }
+
+    /** Parses and evaluates, rejecting results that are not finite numbers. */
+    fun evaluate(source: String, context: EvalContext = EvalContext()): Double {
+        val value = parse(source).eval(context)
+        if (value.isNaN()) throw CalcException("Undefined")
+        if (value.isInfinite()) throw CalcException("Result is too large or divides by zero")
+        return value
+    }
+
+    private fun tokenize(source: String): List<Token> {
+        val tokens = mutableListOf<Token>()
+        var i = 0
+        while (i < source.length) {
+            val c = source[i]
+            when {
+                c.isWhitespace() -> i++
+                c.isAsciiDigit() || c == '.' -> {
+                    val start = i
+                    while (i < source.length && (source[i].isAsciiDigit() || source[i] == '.')) i++
+                    // Upper-case E followed by digits is scientific notation; lower-case e is the constant.
+                    if (i < source.length && source[i] == 'E') {
+                        var j = i + 1
+                        if (j < source.length && source[j] in "+-−") j++
+                        if (j < source.length && source[j].isAsciiDigit()) {
+                            i = j
+                            while (i < source.length && source[i].isAsciiDigit()) i++
+                        }
+                    }
+                    val text = source.substring(start, i).replace('−', '-')
+                    tokens += Token.Number(text.toDoubleOrNull() ?: throw CalcException("Invalid number: $text"))
+                }
+                c == 'π' -> { tokens += Token.Word("pi"); i++ }
+                c.isLetter() -> {
+                    val word = words.firstOrNull { source.startsWith(it, i, ignoreCase = true) }
+                        ?: throw CalcException("Unknown name at \"${source.substring(i).take(8)}\"")
+                    tokens += Token.Word(word)
+                    i += word.length
+                }
+                else -> {
+                    val symbol = when (c) {
+                        '*', '·' -> '×'
+                        '/' -> '÷'
+                        '-', '–' -> '−'
+                        '+', '−', '×', '÷', '^', '!', '%', '(', ')', '√' -> c
+                        else -> throw CalcException("Unexpected \"$c\"")
+                    }
+                    tokens += Token.Symbol(symbol)
+                    i++
+                }
+            }
+        }
+        return tokens
+    }
+
+    private fun Char.isAsciiDigit() = this in '0'..'9'
+
+    private class Parser(private val tokens: List<Token>) {
+        private var position = 0
+        private var depth = 0
+
+        private fun peek(): Token? = tokens.getOrNull(position)
+        private fun isSymbol(char: Char) = (peek() as? Token.Symbol)?.char == char
+        private fun isWord(name: String) = (peek() as? Token.Word)?.name == name
+        private fun take(char: Char): Boolean = isSymbol(char).also { if (it) position++ }
+
+        fun expectEnd() {
+            if (position < tokens.size) throw CalcException("Check the expression")
+        }
+
+        fun expression(): Node {
+            var left = term()
+            while (true) {
+                val sign = when {
+                    take('+') -> 1.0
+                    take('−') -> -1.0
+                    else -> return left
+                }
+                val right = term()
+                val a = left
+                // "200 + 10%" adds ten percent of 200, like a pocket calculator.
+                left = if (right.isPercent) {
+                    Node { val v = a.eval(it); v + sign * v * right.eval(it) }
+                } else {
+                    Node { a.eval(it) + sign * right.eval(it) }
+                }
+            }
+        }
+
+        private fun term(): Node {
+            var left = choose()
+            while (true) {
+                val a = left
+                left = when {
+                    take('×') -> choose().let { b -> Node { a.eval(it) * b.eval(it) } }
+                    take('÷') -> choose().let { b -> Node { a.eval(it) / b.eval(it) } }
+                    isWord("mod") -> {
+                        position++
+                        val b = choose()
+                        Node { a.eval(it).mod(b.eval(it)) }
+                    }
+                    startsImplicitFactor() -> choose().let { b -> Node { a.eval(it) * b.eval(it) } }
+                    else -> return left
+                }
+            }
+        }
+
+        private fun startsImplicitFactor(): Boolean = when (val token = peek()) {
+            is Token.Number -> false
+            is Token.Word -> token.name !in setOf("mod", "ncr", "npr")
+            is Token.Symbol -> token.char == '(' || token.char == '√'
+            null -> false
+        }
+
+        private fun choose(): Node {
+            var left = unary()
+            while (isWord("ncr") || isWord("npr")) {
+                val permutations = isWord("npr")
+                position++
+                val a = left
+                val b = unary()
+                left = Node { combinatorics(a.eval(it), b.eval(it), permutations) }
+            }
+            return left
+        }
+
+        private fun unary(): Node {
+            if (++depth > 100) throw CalcException("Expression is too deeply nested")
+            val node = when {
+                take('−') -> unary().let { a -> Node(a.isPercent) { -a.eval(it) } }
+                take('+') -> unary()
+                else -> power()
+            }
+            depth--
+            return node
+        }
+
+        private fun power(): Node {
+            val base = postfix()
+            if (!take('^')) return base
+            val exponent = unary() // right associative, allows 2^−1
+            return Node { base.eval(it).pow(exponent.eval(it)) }
+        }
+
+        private fun postfix(): Node {
+            var node = primary()
+            while (true) {
+                val a = node
+                node = when {
+                    take('!') -> Node { factorial(a.eval(it)) }
+                    take('%') -> Node(isPercent = true) { a.eval(it) / 100.0 }
+                    else -> return node
+                }
+            }
+        }
+
+        private fun primary(): Node {
+            val token = peek() ?: throw CalcException("Expression is incomplete")
+            position++
+            return when (token) {
+                is Token.Number -> Node { token.value }
+                is Token.Symbol -> when (token.char) {
+                    '(' -> group()
+                    '√' -> unary().let { a -> Node { sqrt(a.eval(it)) } }
+                    else -> throw CalcException("Check the expression")
+                }
+                is Token.Word -> word(token.name)
+            }
+        }
+
+        /** Reads the inside of a bracket. A missing ")" at the very end is allowed. */
+        private fun group(): Node {
+            if (++depth > 100) throw CalcException("Expression is too deeply nested")
+            val inner = expression()
+            if (!take(')') && position < tokens.size) throw CalcException("Missing )")
+            depth--
+            return inner.isolated()
+        }
+
+        private fun word(name: String): Node {
+            val function = functions[name]
+            if (function != null) {
+                if (!take('(')) throw CalcException("Put ( after $name")
+                val argument = group()
+                return Node { function(argument.eval(it), it.angle) }
+            }
+            return when (name) {
+                "pi" -> Node { PI }
+                "e" -> Node { E }
+                "x" -> Node { it.x ?: throw CalcException("x is only for graphs. Use × to multiply") }
+                "ans" -> Node { it.ans ?: throw CalcException("No previous answer yet") }
+                else -> throw CalcException("Check the expression")
+            }
+        }
+    }
+
+    private fun toRadians(value: Double, mode: AngleMode) =
+        if (mode == AngleMode.DEG) value * PI / 180.0 else value
+
+    private fun fromRadians(value: Double, mode: AngleMode) =
+        if (mode == AngleMode.DEG) value * 180.0 / PI else value
+
+    /** Removes floating point noise such as sin(π) = 1.2e-16. */
+    private fun snap(value: Double) = if (abs(value) < 1e-15) 0.0 else value
+
+    private fun tangent(radians: Double): Double =
+        if (abs(cos(radians)) < 1e-15) Double.NaN else snap(tan(radians))
+
+    private fun factorial(value: Double): Double {
+        if (value < 0 || value != floor(value)) throw CalcException("! needs a whole number of 0 or more")
+        if (value > 170) throw CalcException("Result is too large")
+        var result = 1.0
+        for (i in 2..value.toInt()) result *= i
+        return result
+    }
+
+    private fun combinatorics(n: Double, r: Double, permutations: Boolean): Double {
+        if (n < 0 || r < 0 || n != floor(n) || r != floor(r) || r > n) {
+            throw CalcException("nCr and nPr need whole numbers with r ≤ n")
+        }
+        val count = if (permutations) r else min(r, n - r)
+        if (count > 10_000) throw CalcException("Result is too large")
+        var result = 1.0
+        for (i in 1..count.toInt()) {
+            result *= if (permutations) n - count + i else (n - count + i) / i
+            if (result.isInfinite()) break
+        }
+        return if (result < 1e15) round(result) else result
+    }
+}
