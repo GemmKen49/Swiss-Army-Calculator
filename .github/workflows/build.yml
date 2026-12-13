@@ -1,0 +1,116 @@
+name: Build Calculator
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: calculator-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref_name }}
+
+      - name: Extract calculator.zip and commit
+        if: hashFiles('calculator.zip') != ''
+        run: |
+          set -euo pipefail
+          export LC_ALL=C
+          unzip -tq calculator.zip
+          if zipinfo -1 calculator.zip | grep -Eq '(^/|(^|/)\.\.(/|$))'; then
+            echo "::error::calculator.zip contains unsafe paths"; exit 1
+          fi
+          tmp=$(mktemp -d)
+          unzip -q calculator.zip -d "$tmp/zip"
+          root="$tmp/zip"
+          if [ ! -f "$root/settings.gradle.kts" ]; then
+            root=$(dirname "$(find "$tmp/zip" -mindepth 2 -maxdepth 2 -name settings.gradle.kts | head -n 1)")
+          fi
+          if [ ! -f "$root/settings.gradle.kts" ]; then
+            echo "::error::calculator.zip does not contain a Gradle project"; exit 1
+          fi
+
+          # The built-in token is not allowed to change workflow files.
+          new_yml="$root/.github/workflows/build.yml"
+          if [ -f "$new_yml" ] && ! cmp -s "$new_yml" .github/workflows/build.yml; then
+            echo "::warning::The zip has a different build.yml. Upload it to .github/workflows by hand."
+          fi
+          rm -rf "$root/.git" "$root/.github/workflows" "$root/calculator.zip" "$root/.zip-manifest"
+          find "$root" -type l -delete
+
+          (cd "$root" && find . -type f | sed 's|^\./||' | sort) > "$tmp/manifest"
+          if [ -f .zip-manifest ]; then
+            sort .zip-manifest | comm -23 - "$tmp/manifest" | while IFS= read -r old; do
+              case "$old" in
+                ""|/*|*..*|.git/*|.github/workflows/*) ;;
+                *) rm -f -- "$old" ;;
+              esac
+            done
+          fi
+          cp -a "$root/." .
+          cp "$tmp/manifest" .zip-manifest
+          rm calculator.zip
+          chmod +x gradlew
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Extract calculator.zip"
+          git pull --rebase origin "$GITHUB_REF_NAME"
+          git push origin "HEAD:$GITHUB_REF_NAME"
+
+      - name: Check for a project
+        id: project
+        run: |
+          if [ -f settings.gradle.kts ]; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::No project yet. Upload calculator.zip to the repo root."
+          fi
+
+      - uses: actions/setup-java@v6
+        if: steps.project.outputs.found == 'true'
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+
+      - name: Run unit tests
+        if: steps.project.outputs.found == 'true'
+        run: bash gradlew testDebugUnitTest --no-daemon
+
+      - name: Build signed release APK
+        if: steps.project.outputs.found == 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          VERSION_CODE: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::error::Add the KEYSTORE_BASE64 and KEYSTORE_PASSWORD repository secrets, then run the workflow again."
+            exit 1
+          fi
+          export KEYSTORE_FILE="$RUNNER_TEMP/release.p12"
+          trap 'rm -f "$KEYSTORE_FILE"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_FILE"
+          bash gradlew assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk "calculator-$VERSION_CODE.apk"
+
+      - uses: actions/upload-artifact@v7
+        if: steps.project.outputs.found == 'true'
+        with:
+          name: calculator-apk
+          path: calculator-*.apk
+          if-no-files-found: error
+          retention-days: 30
