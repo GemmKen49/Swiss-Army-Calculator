@@ -144,6 +144,11 @@ private fun UndoButtons(model: AppViewModel, settings: Settings, tab: Tab) {
         canRedo = model.canRedoSolver
         undo = { model.undoSolver() }
         redo = { model.redoSolver() }
+    } else if (tab == Tab.CALCULATOR && model.mode == CalcMode.MATRIX) {
+        canUndo = model.canUndoMatrix
+        canRedo = model.canRedoMatrix
+        undo = { model.undoMatrix() }
+        redo = { model.redoMatrix() }
     } else {
         val session = when {
             tab == Tab.GRAPH -> model.graphSession(model.book.tab.id)

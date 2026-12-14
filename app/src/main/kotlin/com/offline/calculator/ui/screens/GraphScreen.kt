@@ -9,7 +9,6 @@ import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -45,20 +44,27 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -75,8 +81,10 @@ import com.offline.calculator.engine.ExpressionParser
 import com.offline.calculator.engine.NumberFormat
 import com.offline.calculator.engine.Numerics
 import com.offline.calculator.graph.GraphMath
+import com.offline.calculator.graph.GraphSlider
 import com.offline.calculator.graph.GraphTab
 import com.offline.calculator.graph.GraphType
+import com.offline.calculator.graph.Relation
 import com.offline.calculator.graph.Viewport
 import com.offline.calculator.graph.middleTruncate
 import com.offline.calculator.graph.visibleArea
@@ -87,6 +95,7 @@ import com.offline.calculator.ui.common.EditorPanel
 import com.offline.calculator.ui.common.IconKey
 import com.offline.calculator.ui.common.KeyboardCapture
 import com.offline.calculator.ui.common.MathView
+import com.offline.calculator.ui.common.Sideways
 import com.offline.calculator.ui.common.saveImage
 import com.offline.calculator.ui.theme.Style
 import kotlin.math.PI
@@ -109,7 +118,7 @@ private enum class GraphMode(val label: String) {
 
 private enum class AxisScale(val label: String) { EVEN("Even 1 : 1"), CUSTOM("Custom"), STRETCH("Stretch to fit") }
 
-private class Plot(val index: Int, val f: (Double) -> Double)
+private class Plot(val index: Int, val f: (Double) -> Double, val relation: Relation)
 
 private fun short(value: Double) = NumberFormat.format(value, 6)
 
@@ -121,12 +130,13 @@ private fun compile(
     memories: Map<Char, Double>,
     named: Map<String, Double>,
     angle: AngleMode,
+    letters: Set<Char>,
 ): Pair<((Double) -> Double)?, String?> {
     if (line.editor.isEmpty) return null to null
     return try {
         val code = Linearizer.code(line.editor.nodes)
         if ('=' in code) return null to "Leave out ="
-        val expression = ExpressionParser.parse(code)
+        val expression = ExpressionParser.parse(code, letters)
         fun context(x: Double) = EvalContext(angle, x = x, variables = memories, named = named, budget = Budget(5_000))
         // Surfaces mistakes that are only found on evaluation.
         try {
@@ -143,7 +153,8 @@ private fun compile(
         }
         f to null
     } catch (e: CalcException) {
-        null to e.message
+        val hint = if (e.message?.startsWith("Unknown name") == true) ". For a letter, add a slider with + Function" else ""
+        null to e.message + hint
     }
 }
 
@@ -154,21 +165,16 @@ fun GraphScreen(model: AppViewModel, settings: Settings, panelHeight: Dp) {
     var mode by rememberSaveable(tab.id) {
         mutableStateOf(if (tab.functions.lines.all { it.editor.isEmpty }) GraphMode.EDIT else GraphMode.PLOT)
     }
-    val stored = model.notebook.variables
-    val named = model.notebook.named
+    val memories = model.notebook.variables
     val lines = tab.functions.lines
-    // Letters used by the functions get a slider; it starts at the stored value, or 1.
-    val letters = remember(lines.map { it.editor.nodes }) {
-        lines.flatMap { line ->
-            runCatching { ExpressionParser.parse(Linearizer.code(line.editor.nodes)).variables }.getOrDefault(emptySet())
-        }.filter { it in "ABCDEFM" }.toSortedSet()
+    val letters = tab.sliders.map { it.name }.toSet()
+    // Slider values are looked up by name, like the named memories.
+    val named = model.notebook.named + tab.sliders.associate { it.name.toString() to it.value }
+    val plots = remember(lines.map { it.editor.nodes to it.tag }, memories, named, letters, tab.angle) {
+        lines.mapIndexedNotNull { i, line ->
+            compile(line, memories, named, tab.angle, letters).first?.let { Plot(i, it, Relation.of(line.tag)) }
+        }
     }
-    val sliders = letters.associateWith { tab.sliders[it] ?: stored[it] ?: 1.0 }
-    val memories = stored + sliders
-    val plots = remember(lines.map { it.editor.nodes }, memories, named, tab.angle) {
-        lines.mapIndexedNotNull { i, line -> compile(line, memories, named, tab.angle).first?.let { Plot(i, it) } }
-    }
-
     Column(Modifier.fillMaxSize()) {
         TabStrip(model)
         if (!tab.configured) {
@@ -180,7 +186,7 @@ fun GraphScreen(model: AppViewModel, settings: Settings, panelHeight: Dp) {
             ChoiceRow(GraphMode.entries, mode, { it.label }, { mode = it }, Modifier.fillMaxWidth().padding(horizontal = 8.dp))
             val body = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp)
             when (mode) {
-                GraphMode.PLOT -> PlotView(model, settings, tab, plots, sliders, body)
+                GraphMode.PLOT -> PlotView(model, settings, tab, plots, body)
                 GraphMode.EDIT -> FunctionEditor(model, settings, tab, memories, named, panelHeight, body)
                 GraphMode.POINTS -> PointList(tab, plots, body)
                 GraphMode.TABLE -> ValueTable(tab, plots, body)
@@ -386,7 +392,6 @@ private fun PlotView(
     settings: Settings,
     tab: GraphTab,
     plots: List<Plot>,
-    sliders: Map<Char, Double>,
     modifier: Modifier,
 ) {
     var trace by remember(tab.id) { mutableStateOf<Double?>(null) }
@@ -401,6 +406,7 @@ private fun PlotView(
     fun radial(plot: Plot): (Double) -> Double = { angle -> plot.f(angle * unit) }
 
     var tangent by rememberSaveable(tab.id) { mutableStateOf(false) }
+    var slidersOpen by rememberSaveable(tab.id) { mutableStateOf(true) }
     var askArea by remember { mutableStateOf(false) }
     var areaPlot by rememberSaveable(tab.id) { mutableIntStateOf(-1) }
     var areaFrom by rememberSaveable(tab.id) { mutableStateOf(0.0) }
@@ -544,6 +550,7 @@ private fun PlotView(
                 drawPath(shade, colorOf(shaded.index).copy(alpha = 0.3f))
             }
 
+            val dashes = PathEffect.dashPathEffect(floatArrayOf(8.dp.toPx(), 6.dp.toPx()))
             plots.forEach { plot ->
                 val path = Path()
                 val segments = if (polar) GraphMath.polar(tab.thetaFrom, tab.thetaTo, f = radial(plot))
@@ -552,7 +559,36 @@ private fun PlotView(
                     path.moveTo(px(segment.first().x), py(segment.first().y))
                     segment.drop(1).forEach { path.lineTo(px(it.x), py(it.y)) }
                 }
-                drawPath(path, colorOf(plot.index), style = Stroke(width = 2.5.dp.toPx()))
+                val relation = plot.relation
+                if (relation != Relation.EQUAL) {
+                    val shade = Path()
+                    // Outside a radial curve is everything except its inside.
+                    if (polar && relation.above) {
+                        shade.fillType = PathFillType.EvenOdd
+                        shade.addRect(Rect(0f, 0f, size.width, size.height))
+                    }
+                    segments.forEach { segment ->
+                        val first = segment.first()
+                        if (polar) {
+                            shade.moveTo(px(0.0), py(0.0))
+                            segment.forEach { shade.lineTo(px(it.x), py(it.y)) }
+                        } else {
+                            // Between the curve and the top or bottom edge.
+                            val edge = if (relation.above) 0f else size.height
+                            shade.moveTo(px(first.x), py(first.y))
+                            segment.forEach { shade.lineTo(px(it.x), py(it.y)) }
+                            shade.lineTo(px(segment.last().x), edge)
+                            shade.lineTo(px(first.x), edge)
+                        }
+                        shade.close()
+                    }
+                    drawPath(shade, colorOf(plot.index).copy(alpha = 0.18f))
+                }
+                // A dashed line means the curve itself is not part of the answer.
+                drawPath(
+                    path, colorOf(plot.index),
+                    style = Stroke(width = 2.5.dp.toPx(), pathEffect = if (relation.strict) dashes else null),
+                )
             }
 
             trace?.let { at ->
@@ -583,6 +619,43 @@ private fun PlotView(
                             strokeWidth = 1.5.dp.toPx(),
                         )
                     }
+                }
+                // Labels beside the points, moved down where they would cover each other.
+                val placed = mutableListOf<Rect>()
+                val pad = 4.dp.toPx()
+                plots.mapNotNull { plot ->
+                    val value = if (polar) radial(plot)(at) else plot.f(at)
+                    if (!value.isFinite()) return@mapNotNull null
+                    val x = if (polar) value * cos(at) else at
+                    val y = if (polar) value * sin(at) else value
+                    val outside = x < area.xMin || x > area.xMax || y < area.yMin || y > area.yMax
+                    if (outside) null else Triple(plot, Offset(px(x), py(y)), value)
+                }.sortedBy { it.second.y }.forEach { (plot, point, value) ->
+                    val label = buildAnnotatedString {
+                        withStyle(SpanStyle(color = colorOf(plot.index), fontWeight = FontWeight.Bold)) {
+                            append("${if (polar) "r" else "y"}${plot.index + 1}")
+                        }
+                        append(if (polar) ": (θ=${short(at * unit)}, r=${short(value)})" else ": (${short(at)}, ${short(value)})")
+                        if (tangent) {
+                            val line = tangentAt(at, polar, if (polar) radial(plot) else plot.f)
+                            append("\ntan: ${line?.describe() ?: "none here"}")
+                        }
+                    }
+                    val measured = measurer.measure(label, TextStyle(color = colors.onSurface, fontSize = 12.sp))
+                    val width = measured.size.width + pad * 2
+                    val height = measured.size.height + pad * 2
+                    val right = point.x + 10.dp.toPx()
+                    val left = (if (right + width <= size.width) right else point.x - 10.dp.toPx() - width)
+                        .coerceIn(0f, (size.width - width).coerceAtLeast(0f))
+                    var box = Rect(Offset(left, (point.y - height / 2).coerceAtLeast(0f)), Size(width, height))
+                    repeat(plots.size) {
+                        placed.firstOrNull { it.overlaps(box) }?.let { other -> box = box.translate(0f, other.bottom - box.top + 2f) }
+                    }
+                    if (box.bottom > size.height) box = box.translate(0f, size.height - box.bottom)
+                    placed += box
+                    drawRoundRect(colors.surface.copy(alpha = 0.92f), box.topLeft, box.size, CornerRadius(pad * 2))
+                    drawRoundRect(colorOf(plot.index), box.topLeft, box.size, CornerRadius(pad * 2), style = Stroke(1.5.dp.toPx()))
+                    drawText(measured, topLeft = Offset(box.left + pad, box.top + pad))
                 }
             }
         }
@@ -638,23 +711,22 @@ private fun PlotView(
                 askArea = false
             }
         }
-        if (sliders.isNotEmpty()) {
-            Sliders(sliders) { name, value -> model.updateTab(tab.id) { it.copy(sliders = it.sliders + (name to value)) } }
-        }
-        areaText?.let { Text(it, style = MaterialTheme.typography.labelLarge) }
-        trace?.let { at ->
-            Text("${if (polar) "θ" else "x"} = ${short(if (polar) at * unit else at)}", style = MaterialTheme.typography.labelLarge)
-            plots.forEach { plot ->
-                val value = if (polar) radial(plot)(at) else plot.f(at)
-                Text(
-                    "${if (polar) "r" else "y"}${plot.index + 1} = ${if (value.isFinite()) short(value) else "undefined"}",
-                    color = colorOf(plot.index),
-                )
-                if (tangent) {
-                    val line = tangentAt(at, polar, if (polar) radial(plot) else plot.f)
-                    Text("   tangent: ${line?.describe() ?: "none here"}", color = colorOf(plot.index))
+        if (tab.sliders.isNotEmpty()) {
+            Sliders(tab.sliders, slidersOpen, { slidersOpen = !slidersOpen }) { next ->
+                model.updateTab(tab.id) { current ->
+                    current.copy(sliders = current.sliders.map { if (it.name == next.name) next else it })
                 }
             }
+        }
+        areaText?.let { Sideways(Modifier.fillMaxWidth()) { Text(it, style = MaterialTheme.typography.labelLarge, maxLines = 1) } }
+        trace?.let { at ->
+            val missing = plots.filter { !(if (polar) radial(it)(at) else it.f(at)).isFinite() }
+            val names = missing.joinToString { "${if (polar) "r" else "y"}${it.index + 1}" }
+            val where = "${if (polar) "θ" else "x"} = ${short(if (polar) at * unit else at)}"
+            Text(
+                if (missing.isEmpty()) where else "$where · $names undefined",
+                style = MaterialTheme.typography.labelLarge,
+            )
         }
         if (tangent && trace == null) Text("Tap the plot to place the tangent.", style = MaterialTheme.typography.labelMedium)
         Text("Tap to trace · drag to move · pinch to zoom · ${tab.angle.name}", style = MaterialTheme.typography.labelSmall)
@@ -716,9 +788,14 @@ private fun FunctionEditor(
     val state = tab.functions
     val polar = tab.type == GraphType.POLAR
     var reopen by remember { mutableIntStateOf(0) }
+    val variable = if (polar) "r" else "y"
+    var adding by remember { mutableStateOf(false) }
+    var changing by remember(tab.id) { mutableStateOf<Int?>(null) }
+    var sliderDialog by remember(tab.id) { mutableStateOf(false) }
+    var editedSlider by remember(tab.id) { mutableStateOf<GraphSlider?>(null) }
+    val letters = tab.sliders.map { it.name }.toSet()
 
-    BoxWithConstraints(modifier.padding(bottom = 4.dp)) {
-        val widthPx = with(LocalDensity.current) { (maxWidth - 120.dp).toPx() }
+    Box(modifier.padding(bottom = 4.dp)) {
         Column(Modifier.fillMaxSize()) {
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
                 state.lines.forEachIndexed { index, line ->
@@ -736,13 +813,18 @@ private fun FunctionEditor(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(Modifier.size(12.dp).background(colorOf(index), CircleShape))
-                        Text(" ${if (polar) "r" else "y"}${index + 1} = ", fontSize = 18.sp)
-                        Box(Modifier.weight(1f)) {
+                        // Tapping the name changes =, >, <, ≤ or ≥.
+                        Text(
+                            " $variable${index + 1} ${Relation.of(line.tag).symbol} ",
+                            Modifier.clickable { changing = index }.padding(vertical = 8.dp),
+                            fontSize = 18.sp,
+                        )
+                        Sideways(Modifier.weight(1f)) {
                             MathView(
                                 nodes = line.editor.nodes,
                                 size = 24.sp,
                                 color = colors.onSurface,
-                                maxWidth = widthPx,
+                                maxWidth = Float.POSITIVE_INFINITY,
                                 cursor = if (active) line.editor.cursor else null,
                                 cursorColor = colors.primary,
                                 onTap = { cursor ->
@@ -753,16 +835,73 @@ private fun FunctionEditor(
                         }
                         TextButton(onClick = { session.removeLine(index) }) { Text("✕") }
                     }
-                    compile(line, memories, named, tab.angle).second?.let {
+                    compile(line, memories, named, tab.angle, letters).second?.let {
                         Text(it, color = colors.error, style = MaterialTheme.typography.labelMedium)
                     }
                 }
-                TextButton(onClick = session::newLine, modifier = Modifier.fillMaxWidth()) { Text("+ Function") }
+                tab.sliders.forEach { slider ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Sideways(
+                            Modifier.weight(1f).clickable {
+                                editedSlider = slider
+                                sliderDialog = true
+                            }.padding(vertical = 10.dp),
+                        ) {
+                            Text(
+                                "Slider ${slider.name} = ${short(slider.value)}   (${short(slider.min)} to " +
+                                    "${short(slider.max)}, step ${short(slider.step)})",
+                                maxLines = 1, softWrap = false,
+                            )
+                        }
+                        TextButton(onClick = {
+                            model.updateTab(tab.id) { current -> current.copy(sliders = current.sliders - slider) }
+                        }) { Text("✕") }
+                    }
+                }
+                TextButton(onClick = { adding = true }, modifier = Modifier.fillMaxWidth()) { Text("+ Function") }
             }
             val panel = if (settings.systemKeyboard) Modifier else Modifier.height(panelHeight)
             EditorPanel(model, settings, session, if (polar) ScientificKeys.polar else ScientificKeys.graph, panel.fillMaxWidth())
         }
         if (settings.systemKeyboard) KeyboardCapture(reopen, session::type, session::backspace)
+    }
+
+    if (adding) {
+        AddDialog(
+            "Add", variable, { adding = false },
+            onRelation = {
+                session.addLine(it.name)
+                adding = false
+                reopen++
+            },
+            onSlider = {
+                adding = false
+                editedSlider = null
+                sliderDialog = true
+            },
+        )
+    }
+    changing?.let { index ->
+        AddDialog(
+            "Function ${index + 1}", variable, { changing = null },
+            onRelation = {
+                session.setTag(index, it.name)
+                changing = null
+            },
+            onSlider = null,
+        )
+    }
+    if (sliderDialog) {
+        val edited = editedSlider
+        SliderDialog(edited, tab.sliders.map { it.name }, { sliderDialog = false }) { slider ->
+            model.updateTab(tab.id) { current ->
+                val index = current.sliders.indexOfFirst { it.name == edited?.name }
+                val next = current.sliders.toMutableList()
+                if (index >= 0) next[index] = slider else next.add(slider)
+                current.copy(sliders = next)
+            }
+            sliderDialog = false
+        }
     }
 }
 
@@ -809,7 +948,9 @@ private fun PointList(tab: GraphTab, plots: List<Plot>, modifier: Modifier) {
                 style = MaterialTheme.typography.labelMedium,
             )
         }
-        items(lines ?: listOf("Calculating…")) { Text(it, Modifier.padding(vertical = 8.dp)) }
+        items(lines ?: listOf("Calculating…")) {
+            Sideways(Modifier.fillMaxWidth().padding(vertical = 8.dp)) { Text(it, maxLines = 1, softWrap = false) }
+        }
     }
 }
 
@@ -858,8 +999,10 @@ private fun ValueTable(tab: GraphTab, plots: List<Plot>, modifier: Modifier) {
                 val x = start + step * i
                 val value = plot.f(x)
                 Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-                    Text(NumberFormat.format(x, 10), Modifier.weight(1f))
-                    Text(if (value.isFinite()) NumberFormat.format(value, 10) else "undefined", Modifier.weight(1f))
+                    Sideways(Modifier.weight(1f)) { Text(NumberFormat.format(x, 10), maxLines = 1, softWrap = false) }
+                    Sideways(Modifier.weight(1f)) {
+                        Text(if (value.isFinite()) NumberFormat.format(value, 10) else "undefined", maxLines = 1, softWrap = false)
+                    }
                 }
             }
             item { TextButton(onClick = { count += 20 }, enabled = count < 500) { Text("Show more") } }

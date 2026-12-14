@@ -3,7 +3,6 @@ package com.offline.calculator.ui.screens
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -30,7 +29,6 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -43,12 +41,17 @@ import com.offline.calculator.mathedit.Cursor
 import com.offline.calculator.ui.common.EditorPanel
 import com.offline.calculator.ui.common.KeyboardCapture
 import com.offline.calculator.ui.common.MathView
+import com.offline.calculator.ui.common.Sideways
 import com.offline.calculator.ui.theme.Style
 
 @Composable
 fun CalculatorScreen(model: AppViewModel, settings: Settings, panelHeight: Dp) {
     if (model.mode == CalcMode.EQUATION) {
         EquationScreen(model, settings, panelHeight)
+        return
+    }
+    if (model.mode == CalcMode.MATRIX) {
+        MatrixScreen(model, settings, panelHeight)
         return
     }
     var reopen by remember { mutableIntStateOf(0) }
@@ -110,7 +113,6 @@ internal fun Display(
             Text(settings.angleMode.name, color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
         }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-            val widthPx = with(LocalDensity.current) { maxWidth.toPx() }
             val minHeight = maxHeight
             Column(
                 Modifier.fillMaxSize().verticalScroll(scroll).clickable(
@@ -131,29 +133,36 @@ internal fun Display(
                             }
                             .padding(vertical = 4.dp),
                     ) {
-                        MathView(
-                            nodes = line.editor.nodes,
-                            size = Style.mathSize,
-                            color = colors.onSurface,
-                            maxWidth = widthPx - 12f,
-                            cursor = if (active) line.editor.cursor else null,
-                            cursorColor = colors.primary,
-                            onTap = { cursor ->
-                                session.select(index, cursor)
-                                onTap()
-                            },
-                        )
+                        Sideways(Modifier.fillMaxWidth()) {
+                            MathView(
+                                nodes = line.editor.nodes,
+                                size = Style.mathSize,
+                                color = colors.onSurface,
+                                maxWidth = Float.POSITIVE_INFINITY,
+                                cursor = if (active) line.editor.cursor else null,
+                                cursorColor = colors.primary,
+                                onTap = { cursor ->
+                                    session.select(index, cursor)
+                                    onTap()
+                                },
+                            )
+                        }
                         val answer = line.answer
                         val preview = if (active && session === model.calculator) model.preview() else null
                         var result = Modifier.fillMaxWidth()
                         if (active) result = result.bringIntoViewRequester(answerPosition)
                         // Tapping an answer cycles fraction, mixed number and decimal.
                         if (answer != null) result = result.clickable { session.cycleFormat(index) }
-                        Box(result, contentAlignment = Alignment.CenterEnd) {
+                        Sideways(result, end = true) {
                             when {
-                                line.error != null -> Text(line.error, color = colors.error)
-                                answer != null -> MathView(answer.nodes(), Style.answerSize, colors.primary, widthPx - 12f)
-                                preview != null -> Text("= $preview", color = colors.onSurfaceVariant, fontSize = 20.sp)
+                                line.error != null -> Text(line.error, color = colors.error, maxLines = 1, softWrap = false)
+                                answer != null -> MathView(
+                                    answer.nodes(), Style.answerSize, colors.primary, Float.POSITIVE_INFINITY,
+                                )
+                                preview != null -> Text(
+                                    "= $preview", color = colors.onSurfaceVariant, fontSize = 20.sp,
+                                    maxLines = 1, softWrap = false,
+                                )
                             }
                         }
                     }

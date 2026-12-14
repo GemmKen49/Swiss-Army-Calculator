@@ -36,7 +36,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -58,6 +57,7 @@ import com.offline.calculator.mathedit.Node
 import com.offline.calculator.ui.common.ExpressionField
 import com.offline.calculator.ui.common.IconKey
 import com.offline.calculator.ui.common.ScientificKeypad
+import com.offline.calculator.ui.common.Sideways
 import com.offline.calculator.ui.common.ToolbarHeight
 import com.offline.calculator.ui.common.applyNumberKey
 import java.math.BigInteger
@@ -189,7 +189,9 @@ fun ConverterScreen(model: AppViewModel, settings: Settings, panelHeight: Dp) {
                 unitNames.indices.forEach { index ->
                     Row(Modifier.fillMaxWidth().clickable { model.convert(units.copy(to = index)) }.padding(vertical = 8.dp)) {
                         Text(shortName(index), Modifier.padding(end = 12.dp))
-                        Text("${converted(index)} ${symbol(index)}", Modifier.weight(1f), textAlign = TextAlign.End)
+                        Sideways(Modifier.weight(1f), end = true) {
+                            Text("${converted(index)} ${symbol(index)}", maxLines = 1, softWrap = false)
+                        }
                     }
                 }
             }

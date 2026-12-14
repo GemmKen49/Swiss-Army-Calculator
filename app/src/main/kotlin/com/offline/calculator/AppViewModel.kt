@@ -21,12 +21,18 @@ import com.offline.calculator.data.AppStore
 import com.offline.calculator.data.HistoryEntry
 import com.offline.calculator.data.Settings
 import com.offline.calculator.engine.AngleMode
+import com.offline.calculator.engine.CalcException
+import com.offline.calculator.engine.NumberFormat
 import com.offline.calculator.graph.GraphBook
 import com.offline.calculator.graph.GraphCodec
 import com.offline.calculator.graph.GraphTab
 import com.offline.calculator.mathedit.Editor
 import com.offline.calculator.mathedit.MathCodec
 import com.offline.calculator.mathedit.Node
+import com.offline.calculator.matrix.Matrix
+import com.offline.calculator.matrix.MatrixGrid
+import com.offline.calculator.matrix.MatrixState
+import com.offline.calculator.matrix.MatrixValue
 import com.offline.calculator.solver.SolverForm
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -108,6 +114,73 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         solver = true,
     )
 
+    var matrices by mutableStateOf(MatrixState())
+        private set
+    var matrixResult by mutableStateOf<MatrixValue?>(null)
+        private set
+    var matrixError by mutableStateOf<String?>(null)
+        private set
+    /** The last matrix answer, available as Ans. */
+    private var lastMatrix: Matrix? = null
+    private val matrixUndo = UndoStack<MatrixState>()
+    private var matrixSave: Job? = null
+    val canUndoMatrix get() = matrices.let { matrixUndo.canUndo }
+    val canRedoMatrix get() = matrices.let { matrixUndo.canRedo }
+
+    fun editMatrices(next: MatrixState) {
+        if (next == matrices) return
+        // Looking at another matrix is not something to undo.
+        if (next.grids != matrices.grids || next.expression != matrices.expression) {
+            matrixUndo.remember(matrices)
+            matrixResult = null
+            matrixError = null
+        }
+        keepMatrices(next)
+    }
+
+    fun undoMatrix() = matrixUndo.undo(matrices)?.let(::restoreMatrices)
+
+    fun redoMatrix() = matrixUndo.redo(matrices)?.let(::restoreMatrices)
+
+    private fun restoreMatrices(saved: MatrixState) {
+        matrixResult = null
+        matrixError = null
+        keepMatrices(saved)
+    }
+
+    private fun keepMatrices(next: MatrixState) {
+        matrices = next
+        matrixSave?.cancel()
+        matrixSave = viewModelScope.launch {
+            delay(400)
+            store.saveMatrices(MatrixState.encode(next))
+        }
+    }
+
+    fun calculateMatrix() {
+        try {
+            val result = matrices.evaluate(lastMatrix)
+            val text = when (result) {
+                is MatrixValue.Number -> NumberFormat.format(result.value)
+                is MatrixValue.Grid -> result.matrix.text()
+            }
+            if (result is MatrixValue.Grid) lastMatrix = result.matrix
+            matrixResult = result
+            matrixError = null
+            record("Matrix ${matrices.expression.replace("M", "Ans")}", text)
+        } catch (e: CalcException) {
+            matrixResult = null
+            matrixError = e.message
+        }
+    }
+
+    /** Copies the matrix answer into A, B or C. */
+    fun storeMatrix(index: Int) {
+        val result = matrixResult as? MatrixValue.Grid ?: return
+        val grid = MatrixGrid.of(result.matrix) { NumberFormat.format(it, 12) }
+        editMatrices(matrices.withGrid(grid, index).copy(selected = index))
+    }
+
     var converterUnits by mutableStateOf(ConverterUnits())
         private set
     var converterField by mutableStateOf(TextFieldValue("1", TextRange(1)))
@@ -150,6 +223,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             notebook = NotebookCodec.decode(store.notebook.first())
             book = GraphCodec.decode(store.graphs.first()) ?: firstBook(store.functions.first())
             equations = equations.copy(variables = notebook.variables, named = notebook.named)
+            matrices = MatrixState.decode(store.matrices.first())
         }
     }
 

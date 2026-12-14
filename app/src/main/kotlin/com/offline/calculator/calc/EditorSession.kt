@@ -54,7 +54,7 @@ class EditorSession(
     /** Writes the new state, remembering the old one if any line's content changed. */
     private fun change(next: Notebook) {
         val before = read()
-        val edited = before.lines.map { it.editor.nodes } != next.lines.map { it.editor.nodes }
+        val edited = before.lines.map { it.editor.nodes to it.tag } != next.lines.map { it.editor.nodes to it.tag }
         if (edited) undoStack.remember(before)
         write(next)
     }
@@ -103,6 +103,17 @@ class EditorSession(
     fun vertical(up: Boolean) = write(logic().vertical(state, up))
 
     fun newLine() = change(logic().newLine(state))
+
+    fun setTag(index: Int, tag: String) {
+        val line = state.lines.getOrNull(index) ?: return
+        change(state.copy(lines = state.lines.toMutableList().also { it[index] = line.copy(tag = tag) }))
+    }
+
+    /** A new line with [tag], reusing the current one if nothing has been typed on it. */
+    fun addLine(tag: String) {
+        if (!state.line.editor.isEmpty) newLine()
+        setTag(state.active, tag)
+    }
 
     fun removeLine(index: Int) {
         if (index !in state.lines.indices) return

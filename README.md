@@ -55,12 +55,13 @@ The angle button on the plot switches that tab between DEG, RAD and GRA.
   Android will not install an update over the existing app.
 
 ## Modes, memories and number bases
-- SHIFT AC chooses the mode: Calculator or Equation solver (polynomials to degree 6, 2–3 simultaneous
-  equations, or any equation in x).
+- SHIFT AC chooses the mode: Calculator, Equation solver (polynomials to degree 6, 2–3 simultaneous
+  equations, or any equation in x) or Matrices (A, B, C up to 4×4: + − ×, powers, det, inverse, transpose).
 - SHIFT RCL (STO) keeps a value under a name of up to 3 characters; RCL lists what is stored.
 - ENG opens a wheel to choose the power of ten.
 - Converter → Operations: bases 2–36 with + − × ÷, remainder, AND, OR, XOR, NOT and shifts (whole numbers).
 
 ## Graph tools
-Tangent line and area shading (buttons at the bottom left of the plot), sliders for the letters A–F and M,
+Tangent line and area shading (buttons at the bottom left of the plot), sliders you add (any free letter or symbol, with its own range and step),
+inequalities (+ Function, or tap a function's name), labels beside traced points,
 minimum and maximum under "Key points", and save as image (Pictures/Calculator).

@@ -3,10 +3,50 @@ package com.offline.calculator.graph
 import com.offline.calculator.calc.Notebook
 import com.offline.calculator.calc.NotebookCodec
 import com.offline.calculator.engine.AngleMode
+import java.math.BigDecimal
+import java.math.MathContext
 
 enum class GraphType(val label: String) { CARTESIAN("Standard  y = f(x)"), POLAR("Radial  r = f(θ)") }
 
 /** One browser-style tab: its plot settings, functions and what is currently in view. */
+/** How y (or r) compares with the function; anything but EQUAL shades one side. */
+enum class Relation(val symbol: String) {
+    EQUAL("="), GREATER(">"), LESS("<"), AT_MOST("≤"), AT_LEAST("≥");
+
+    val above get() = this == GREATER || this == AT_LEAST
+    val strict get() = this == GREATER || this == LESS
+
+    companion object {
+        fun of(tag: String) = entries.firstOrNull { it.name == tag } ?: EQUAL
+    }
+}
+
+data class GraphSlider(
+    val name: Char,
+    val min: Double = -10.0,
+    val max: Double = 10.0,
+    val step: Double = 0.1,
+    val value: Double = 1.0,
+) {
+    val valid get() = isName(name) && min.isFinite() && max.isFinite() && min < max && step > 0 &&
+        (max - min) / step <= 1_000_000
+
+    /** The nearest allowed value to [target]. */
+    fun at(target: Double): GraphSlider {
+        val steps = Math.rint((target.coerceIn(min, max) - min) / step)
+        // Rounding removes the noise of adding many small steps.
+        val exact = BigDecimal(min + steps * step).round(MathContext(12)).toDouble()
+        return copy(value = exact.coerceIn(min, max))
+    }
+
+    companion object {
+        /** Letters and symbols that already mean something in a function. */
+        private const val TAKEN = "xyXYθeπ.+-−–*×·/÷^!%(),=<>≤≥√°«»"
+
+        fun isName(c: Char) = !c.isDigit() && !c.isWhitespace() && !c.isISOControl() && !c.isSurrogate() && c !in TAKEN
+    }
+}
+
 data class GraphTab(
     val id: Int,
     val name: String,
@@ -26,8 +66,8 @@ data class GraphTab(
     val angle: AngleMode = AngleMode.RAD,
     /** Screen length of an x unit divided by that of a y unit; 1 is even, null stretches to fill. */
     val ratio: Double? = 1.0,
-    /** Values of the letters A–F and M set with the sliders under the plot. */
-    val sliders: Map<Char, Double> = emptyMap(),
+    /** Sliders the user added; each gives a letter or symbol an adjustable value. */
+    val sliders: List<GraphSlider> = emptyList(),
     /** False until the settings page of a new tab has been confirmed. */
     val configured: Boolean = false,
 )
@@ -80,6 +120,8 @@ object GraphCodec {
     private const val TAB = '\u0011'
     private const val FIELD = '\u0012'
     private const val STRETCH = "stretch"
+    private const val SLIDER = '\u0013'
+    private const val PART = '\u0014'
 
     fun encode(book: GraphBook): String = listOf(book.active.toString())
         .plus(book.tabs.map { t ->
@@ -89,7 +131,9 @@ object GraphCodec {
                 t.view.xMin, t.view.xMax, t.view.yMin, t.view.yMax,
                 t.xStep ?: "", t.yStep ?: "", t.thetaFrom, t.thetaTo, t.configured,
                 NotebookCodec.encode(t.functions), t.angle.name, t.ratio ?: STRETCH,
-                t.sliders.entries.joinToString(";") { "${it.key}=${it.value}" },
+                t.sliders.joinToString("$SLIDER") {
+                    listOf(it.name, it.min, it.max, it.step, it.value).joinToString("$PART")
+                },
             ).joinToString("$FIELD")
         })
         .joinToString("$TAB")
@@ -120,11 +164,13 @@ object GraphCodec {
                 thetaTo = number(14) ?: (2 * Math.PI),
                 configured = f[15] == "true",
                 functions = NotebookCodec.decode(f[16]),
-                sliders = f.getOrNull(19).orEmpty().split(';').mapNotNull {
-                    val name = it.substringBefore('=').singleOrNull()
-                    val value = it.substringAfter('=', "").toDoubleOrNull()
-                    if (name == null || value == null) null else name to value
-                }.toMap(),
+                sliders = f.getOrNull(19).orEmpty().split(SLIDER).mapNotNull { text ->
+                    val part = text.split(PART)
+                    if (part.size != 5) return@mapNotNull null
+                    val name = part[0].singleOrNull() ?: return@mapNotNull null
+                    val numbers = part.drop(1).map { it.toDoubleOrNull() ?: return@mapNotNull null }
+                    GraphSlider(name, numbers[0], numbers[1], numbers[2], numbers[3])
+                },
                 angle = AngleMode.entries.firstOrNull { it.name == f.getOrNull(17) } ?: AngleMode.RAD,
                 ratio = if (f.getOrNull(18) == STRETCH) null else f.getOrNull(18)?.toDoubleOrNull()?.takeIf { it > 0 } ?: 1.0,
             )

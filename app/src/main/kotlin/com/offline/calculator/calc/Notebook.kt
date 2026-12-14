@@ -60,7 +60,13 @@ data class Answer(
     }
 }
 
-data class Line(val editor: Editor = Editor(), val answer: Answer? = null, val error: String? = null)
+data class Line(
+    val editor: Editor = Editor(),
+    val answer: Answer? = null,
+    val error: String? = null,
+    /** Extra information kept with the line; graphs store the relation (>, ≤ …) here. */
+    val tag: String = "",
+)
 
 data class Notebook(
     val lines: List<Line> = listOf(Line()),
@@ -160,7 +166,7 @@ class NotebookLogic(
 
     private fun edit(state: Notebook, editor: Editor): Notebook {
         val line = state.line
-        val next = if (editor.nodes == line.editor.nodes) line.copy(editor = editor) else Line(editor)
+        val next = if (editor.nodes == line.editor.nodes) line.copy(editor = editor) else Line(editor, tag = line.tag)
         return state.copy(lines = state.lines.toMutableList().also { it[state.active] = next }, fresh = false)
     }
 
@@ -500,7 +506,7 @@ object NotebookCodec {
             val a = line.answer
             listOf(
                 MathCodec.encode(line.editor.nodes), a?.value?.toString().orEmpty(), a?.format?.name.orEmpty(),
-                a?.engShift?.toString().orEmpty(), a?.label.orEmpty(),
+                a?.engShift?.toString().orEmpty(), a?.label.orEmpty(), line.tag,
             ).joinToString("$FIELD")
         }
         return listOf(state.ans?.toString().orEmpty(), state.active.toString(), memories, lines).joinToString("$SECTION")
@@ -525,7 +531,7 @@ object NotebookCodec {
                     f.getOrNull(3)?.toIntOrNull() ?: 0, f.getOrNull(4)?.ifEmpty { null },
                 )
             }
-            Line(Editor(MathCodec.decode(f[0])).toEnd(), answer)
+            Line(Editor(MathCodec.decode(f[0])).toEnd(), answer, tag = f.getOrNull(5).orEmpty())
         }
         val active = (parts[1].toIntOrNull() ?: 0).coerceIn(0, lines.lastIndex)
         return Notebook(lines, active, variables = memories, ans = parts[0].toDoubleOrNull(), named = named)

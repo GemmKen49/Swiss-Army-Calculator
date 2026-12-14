@@ -2,6 +2,13 @@ package com.offline.calculator
 
 import com.offline.calculator.calc.Cmd
 import com.offline.calculator.calc.Format
+import com.offline.calculator.mathedit.MathCodec
+import com.offline.calculator.mathedit.Editor
+import com.offline.calculator.graph.Relation
+import com.offline.calculator.graph.GraphSlider
+import com.offline.calculator.engine.ExpressionParser
+import com.offline.calculator.engine.EvalContext
+import com.offline.calculator.calc.Line
 import com.offline.calculator.calc.MemoryName
 import com.offline.calculator.calc.Notebook
 import com.offline.calculator.calc.NotebookCodec
@@ -126,12 +133,31 @@ class ModesTest {
         assertThrows(CalcException::class.java) { value("1≪999999", 10) }
     }
 
+    @Test fun slidersAndRelations() {
+        val slider = GraphSlider('a', -1.0, 1.0, 0.1, 0.0)
+        assertEquals(0.3, slider.at(0.31).value, 0.0)
+        assertEquals(1.0, slider.at(5.0).value, 0.0)
+        assertTrue(GraphSlider('α').valid && GraphSlider(';').valid)
+        assertTrue(!GraphSlider('x').valid && !GraphSlider('2').valid && !GraphSlider('a', 1.0, 1.0).valid)
+
+        val context = EvalContext(x = 2.0, named = mapOf("a" to 3.0, "s" to 10.0))
+        fun value(text: String) = ExpressionParser.parse(text, setOf('a', 's')).eval(context)
+        assertEquals(12.0, value("ax^(2)"), 0.0)
+        assertEquals(6.0, value("xa"), 0.0)
+        assertEquals(10.0 * kotlin.math.sin(2.0), value("ssin(x)"), 1e-12)
+        assertEquals(3.0, value("abs(−a)"), 0.0)
+
+        val functions = Notebook(listOf(Line(Editor(MathCodec.fromText("ax")), tag = Relation.AT_MOST.name)))
+        val book = GraphBook().update(1) { it.copy(sliders = listOf(slider), functions = functions) }
+        val opened = GraphCodec.decode(GraphCodec.encode(book))!!.tab
+        assertEquals(listOf(slider), opened.sliders)
+        assertEquals(Relation.AT_MOST, Relation.of(opened.functions.line.tag))
+    }
+
     @Test fun graphExtras() {
         val low = GraphMath.extrema(-10.0, 10.0, maximum = false) { (it - 1) * (it - 1) - 4 }.single()
         assertEquals(1.0, low.x, 1e-6)
         assertEquals(-4.0, low.y, 1e-9)
         assertTrue(GraphMath.extrema(-10.0, 10.0, maximum = true) { 1 / (it * it) }.isEmpty())
-        val book = GraphBook().update(1) { it.copy(sliders = mapOf('A' to 2.5)) }
-        assertEquals(book, GraphCodec.decode(GraphCodec.encode(book)))
     }
 }

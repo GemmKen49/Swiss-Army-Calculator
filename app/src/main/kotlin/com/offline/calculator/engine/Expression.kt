@@ -95,10 +95,11 @@ object ExpressionParser {
         fun isolated() = if (isPercent) Node(false, eval) else this
     }
 
-    fun parse(source: String): Expression {
+    /** [letters] are single characters that stand for named values, such as graph sliders. */
+    fun parse(source: String, letters: Set<Char> = emptySet()): Expression {
         if (source.isBlank()) throw CalcException("Enter an expression")
         if (source.length > MAX_LENGTH) throw CalcException("Expression is too long")
-        val parser = Parser(tokenize(source))
+        val parser = Parser(tokenize(source, letters))
         val root = parser.expression()
         parser.expectEnd()
         return Expression(parser.used) { context -> root.eval(context) }
@@ -112,7 +113,7 @@ object ExpressionParser {
         return value
     }
 
-    private fun tokenize(source: String): List<Token> {
+    private fun tokenize(source: String, letters: Set<Char>): List<Token> {
         val tokens = mutableListOf<Token>()
         var i = 0
         while (i < source.length) {
@@ -148,6 +149,11 @@ object ExpressionParser {
                         }
                     }
                     tokens += Token.Number(value)
+                }
+                // A slider letter, unless it begins a function name such as "sin".
+                c in letters && words.none { it.length > 1 && source.startsWith(it, i, ignoreCase = true) } -> {
+                    tokens += Token.Named(c.toString())
+                    i++
                 }
                 // «name» is a memory the user named; RCL writes it this way so it never clashes with a function.
                 c == '«' -> {

@@ -1,7 +1,6 @@
 package com.offline.calculator.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,7 +12,6 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -23,10 +21,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Dp
@@ -42,10 +37,11 @@ import com.offline.calculator.solver.SolverKind
 import com.offline.calculator.ui.common.ChoiceRow
 import com.offline.calculator.ui.common.EditorPanel
 import com.offline.calculator.ui.common.KeyboardCapture
+import com.offline.calculator.ui.common.KeypadField
 import com.offline.calculator.ui.common.ScientificKeypad
+import com.offline.calculator.ui.common.Sideways
 import com.offline.calculator.ui.common.ToolbarHeight
 import com.offline.calculator.ui.common.applyNumberKey
-import kotlinx.coroutines.awaitCancellation
 
 /** Equation mode: polynomials, simultaneous equations, or any one equation typed out. */
 @Composable
@@ -81,7 +77,6 @@ private fun TypedEquation(model: AppViewModel, settings: Settings, panelHeight: 
     if (settings.systemKeyboard) KeyboardCapture(reopen, session::type, session::backspace)
 }
 
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun Coefficients(model: AppViewModel, settings: Settings, panelHeight: Dp, modifier: Modifier) {
     val form = model.solverForm
@@ -107,69 +102,60 @@ private fun Coefficients(model: AppViewModel, settings: Settings, panelHeight: D
 
     @Composable
     fun Box(index: Int, label: String, width: Modifier) {
-        InterceptPlatformTextInput(
-            interceptor = { request, next ->
-                if (settings.systemKeyboard) next.startInputMethod(request) else awaitCancellation()
-            },
-        ) {
-            OutlinedTextField(
-                value = value(index),
-                onValueChange = { change(index, it) },
-                label = { Text(label) },
-                singleLine = true,
-                modifier = width.onFocusChanged { if (it.isFocused) active = index },
-            )
-        }
+        KeypadField(value(index), { change(index, it) }, label, settings.systemKeyboard, width) { active = index }
     }
 
-    BoxWithConstraints(modifier) {
-        Column(Modifier.fillMaxSize()) {
-            Column(
-                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                val letters = "abcdefg"
-                if (form.kind == SolverKind.POLYNOMIAL) {
-                    ChoiceRow((2..6).toList(), form.degree, { "Degree $it" }, { model.editSolver(form.copy(degree = it)) })
-                    Text(polynomialShape(form), style = MaterialTheme.typography.titleMedium)
-                    (0..form.degree).chunked(3).forEach { row ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            row.forEach { Box(it, letters[it].toString(), Modifier.weight(1f)) }
-                        }
-                    }
-                } else {
-                    ChoiceRow(listOf(2, 3), form.unknowns, { "$it unknowns" }, { model.editSolver(form.copy(unknowns = it)) })
-                    Text(
-                        if (form.unknowns == 2) "ax + by = c" else "ax + by + cz = d",
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    repeat(form.unknowns) { equation ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            repeat(form.unknowns + 1) { column ->
-                                Box(
-                                    equation * (form.unknowns + 1) + column,
-                                    "${letters[column]}${equation + 1}",
-                                    Modifier.weight(1f),
-                                )
-                            }
-                        }
+    Column(modifier) {
+        Column(
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            val letters = "abcdefg"
+            if (form.kind == SolverKind.POLYNOMIAL) {
+                ChoiceRow((2..6).toList(), form.degree, { "Degree $it" }, { model.editSolver(form.copy(degree = it)) })
+                Text(polynomialShape(form), style = MaterialTheme.typography.titleMedium)
+                (0..form.degree).chunked(3).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        row.forEach { Box(it, letters[it].toString(), Modifier.weight(1f)) }
                     }
                 }
-                Button(onClick = model::solveForm, modifier = Modifier.fillMaxWidth()) { Text("Solve") }
-                SelectionContainer {
-                    Column {
-                        model.solutions.forEach {
-                            Text(it, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
-                        }
-                    }
-                }
-            }
-            if (!settings.systemKeyboard) {
-                ScientificKeypad(
-                    ScientificKeys.converter, settings, ::press,
-                    Modifier.fillMaxWidth().height(panelHeight - ToolbarHeight),
+            } else {
+                ChoiceRow(listOf(2, 3), form.unknowns, { "$it unknowns" }, { model.editSolver(form.copy(unknowns = it)) })
+                Text(
+                    if (form.unknowns == 2) "ax + by = c" else "ax + by + cz = d",
+                    style = MaterialTheme.typography.titleMedium,
                 )
+                repeat(form.unknowns) { equation ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        repeat(form.unknowns + 1) { column ->
+                            Box(
+                                equation * (form.unknowns + 1) + column,
+                                "${letters[column]}${equation + 1}",
+                                Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
             }
+            Button(onClick = model::solveForm, modifier = Modifier.fillMaxWidth()) { Text("Solve") }
+            SelectionContainer {
+                Column {
+                    model.solutions.forEach {
+                        Sideways(Modifier.fillMaxWidth()) {
+                            Text(
+                                it, style = MaterialTheme.typography.titleLarge,
+                                color = MaterialTheme.colorScheme.primary, maxLines = 1, softWrap = false,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        if (!settings.systemKeyboard) {
+            ScientificKeypad(
+                ScientificKeys.converter, settings, ::press,
+                Modifier.fillMaxWidth().height(panelHeight - ToolbarHeight),
+            )
         }
     }
 }

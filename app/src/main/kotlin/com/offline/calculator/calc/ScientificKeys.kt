@@ -6,7 +6,7 @@ import com.offline.calculator.mathedit.Node
 enum class MenuKind { CONSTANTS, CONVERSIONS, ANGLES, CLEAR, MODE }
 
 /** What the Calculate tab does; SHIFT AC chooses. */
-enum class CalcMode(val label: String) { DEFAULT("Calculator"), EQUATION("Equation solver") }
+enum class CalcMode(val label: String) { DEFAULT("Calculator"), EQUATION("Equation solver"), MATRIX("Matrices") }
 
 /** Everything a key can do. */
 sealed interface Cmd {

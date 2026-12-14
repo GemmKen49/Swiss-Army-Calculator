@@ -48,7 +48,7 @@ data class SolverForm(
         return if (kind == SolverKind.POLYNOMIAL) {
             "Polynomial " + (0..degree).joinToString(", ") { shown(it) }
         } else {
-            (0 until unknowns).joinToString("; ") { row ->
+            "Equations " + (0 until unknowns).joinToString("; ") { row ->
                 (0..unknowns).joinToString(", ") { shown(row * (unknowns + 1) + it) }
             }
         }

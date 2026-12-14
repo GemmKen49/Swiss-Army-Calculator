@@ -23,6 +23,8 @@ app/src/main/kotlin/com/offline/calculator/mathedit/Editor.kt
 app/src/main/kotlin/com/offline/calculator/mathedit/MathCode.kt
 app/src/main/kotlin/com/offline/calculator/mathedit/MathLayout.kt
 app/src/main/kotlin/com/offline/calculator/mathedit/MathModel.kt
+app/src/main/kotlin/com/offline/calculator/matrix/Matrices.kt
+app/src/main/kotlin/com/offline/calculator/matrix/MatrixState.kt
 app/src/main/kotlin/com/offline/calculator/solver/SolverForm.kt
 app/src/main/kotlin/com/offline/calculator/solver/Solvers.kt
 app/src/main/kotlin/com/offline/calculator/ui/CalculatorApp.kt
@@ -32,14 +34,17 @@ app/src/main/kotlin/com/offline/calculator/ui/common/IconKey.kt
 app/src/main/kotlin/com/offline/calculator/ui/common/ImageSaver.kt
 app/src/main/kotlin/com/offline/calculator/ui/common/KeyLayouts.kt
 app/src/main/kotlin/com/offline/calculator/ui/common/KeyboardCapture.kt
+app/src/main/kotlin/com/offline/calculator/ui/common/KeypadField.kt
 app/src/main/kotlin/com/offline/calculator/ui/common/MathView.kt
 app/src/main/kotlin/com/offline/calculator/ui/common/QuestionDialog.kt
 app/src/main/kotlin/com/offline/calculator/ui/common/ScientificKeypad.kt
+app/src/main/kotlin/com/offline/calculator/ui/common/Sideways.kt
 app/src/main/kotlin/com/offline/calculator/ui/screens/CalculatorScreen.kt
 app/src/main/kotlin/com/offline/calculator/ui/screens/ConverterScreen.kt
 app/src/main/kotlin/com/offline/calculator/ui/screens/EquationScreen.kt
 app/src/main/kotlin/com/offline/calculator/ui/screens/GraphScreen.kt
 app/src/main/kotlin/com/offline/calculator/ui/screens/HistoryScreen.kt
+app/src/main/kotlin/com/offline/calculator/ui/screens/MatrixScreen.kt
 app/src/main/kotlin/com/offline/calculator/ui/screens/PlotTools.kt
 app/src/main/kotlin/com/offline/calculator/ui/screens/SettingsScreen.kt
 app/src/main/kotlin/com/offline/calculator/ui/theme/Style.kt
@@ -66,6 +71,7 @@ app/src/main/res/values/strings.xml
 app/src/main/res/values/themes.xml
 app/src/main/res/xml/data_extraction_rules.xml
 app/src/test/kotlin/com/offline/calculator/CalculatorTest.kt
+app/src/test/kotlin/com/offline/calculator/MatrixTest.kt
 app/src/test/kotlin/com/offline/calculator/ModesTest.kt
 app/src/test/kotlin/com/offline/calculator/NotebookTest.kt
 app/src/test/kotlin/com/offline/calculator/SessionTest.kt

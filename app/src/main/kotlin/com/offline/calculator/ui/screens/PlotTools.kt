@@ -1,5 +1,6 @@
 package com.offline.calculator.ui.screens
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -26,30 +27,131 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.offline.calculator.engine.ExpressionParser
 import com.offline.calculator.engine.NumberFormat
+import com.offline.calculator.graph.GraphSlider
+import com.offline.calculator.graph.Relation
 import com.offline.calculator.ui.common.ChoiceRow
-import kotlin.math.roundToInt
+import com.offline.calculator.ui.common.Sideways
 
 /** Which part of which curve is shaded. In radial plots [from] and [to] are radians. */
 internal data class AreaChoice(val plot: Int, val from: Double, val to: Double)
 
-/** Sliders for the letters used by the functions, so a curve can be changed while watching it. */
+/** The sliders the user added, under a header that shows or hides them. */
 @Composable
-internal fun Sliders(values: Map<Char, Double>, onChange: (Char, Double) -> Unit) {
+internal fun Sliders(sliders: List<GraphSlider>, open: Boolean, onToggle: () -> Unit, onChange: (GraphSlider) -> Unit) {
+    Text(
+        "${if (open) "▾" else "▸"} Sliders (${sliders.size})",
+        Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(vertical = 6.dp),
+        style = MaterialTheme.typography.labelLarge,
+    )
+    if (!open) return
     Column(Modifier.fillMaxWidth().heightIn(max = 112.dp).verticalScroll(rememberScrollState())) {
-        values.forEach { (name, value) ->
+        sliders.forEach { slider ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("$name = ${NumberFormat.format(value, 6)}", Modifier.width(96.dp), maxLines = 1)
+                Sideways(Modifier.width(96.dp)) {
+                    Text("${slider.name} = ${NumberFormat.format(slider.value, 8)}", maxLines = 1, softWrap = false)
+                }
                 Slider(
-                    value = value.toFloat().coerceIn(-10f, 10f),
-                    onValueChange = { onChange(name, (it * 10).roundToInt() / 10.0) },
-                    valueRange = -10f..10f,
+                    value = slider.value.toFloat().coerceIn(slider.min.toFloat(), slider.max.toFloat()),
+                    onValueChange = { onChange(slider.at(it.toDouble())) },
+                    valueRange = slider.min.toFloat()..slider.max.toFloat(),
                     modifier = Modifier.weight(1f).heightIn(max = 36.dp),
                 )
             }
         }
     }
+}
+
+/** What "+ Function" adds: a function with one of the relations, or a slider. */
+@Composable
+internal fun AddDialog(
+    title: String,
+    variable: String,
+    onDismiss: () -> Unit,
+    onRelation: (Relation) -> Unit,
+    onSlider: (() -> Unit)?,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column {
+                val choices = Relation.entries.map { "$variable ${it.symbol}" to { onRelation(it) } } +
+                    listOfNotNull(onSlider?.let { "Slider" to it })
+                choices.forEach { (name, action) ->
+                    Text(name, Modifier.fillMaxWidth().clickable(onClick = action).padding(vertical = 10.dp), fontSize = 20.sp)
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+/** A slider's letter or symbol, range and step. */
+@Composable
+internal fun SliderDialog(
+    current: GraphSlider?,
+    taken: List<Char>,
+    onDismiss: () -> Unit,
+    onSave: (GraphSlider) -> Unit,
+) {
+    fun text(value: Double) = NumberFormat.format(value, 12)
+    var name by remember { mutableStateOf(current?.name?.toString().orEmpty()) }
+    var min by remember { mutableStateOf(text(current?.min ?: -10.0)) }
+    var max by remember { mutableStateOf(text(current?.max ?: 10.0)) }
+    var step by remember { mutableStateOf(text(current?.step ?: 0.1)) }
+    fun number(value: String) = runCatching { ExpressionParser.evaluate(value) }.getOrNull()
+    val letter = name.singleOrNull()
+    val low = number(min)
+    val high = number(max)
+    val size = number(step)
+    val slider = if (letter != null && low != null && high != null && size != null) {
+        GraphSlider(letter, low, high, size, current?.value ?: 1.0).takeIf { it.valid }?.let { it.at(it.value) }
+    } else {
+        null
+    }
+    val used = letter != null && letter != current?.name && letter in taken
+    val problem = when {
+        letter != null && !GraphSlider.isName(letter) -> "$letter already means something. Try a, b, k or α."
+        used -> "There is already a slider $letter."
+        letter != null && low != null && high != null && size != null && slider == null ->
+            "Minimum must be below maximum, and the step above 0."
+        else -> null
+    }
+
+    @Composable
+    fun Field(label: String, value: String, modifier: Modifier, onChange: (String) -> Unit) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = onChange,
+            label = { Text(label) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
+            modifier = modifier,
+        )
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (current == null) "Add a slider" else "Edit slider") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Field("Letter or symbol", name, Modifier.fillMaxWidth()) { name = it.takeLast(1) }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Field("Minimum", min, Modifier.weight(1f)) { min = it }
+                    Field("Maximum", max, Modifier.weight(1f)) { max = it }
+                }
+                Field("Step", step, Modifier.fillMaxWidth()) { step = it }
+                problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = slider != null && !used, onClick = { slider?.let(onSave) }) { Text("Save") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 /** Asks for the function and limits of an area. θ limits are typed in the tab's angle unit. */

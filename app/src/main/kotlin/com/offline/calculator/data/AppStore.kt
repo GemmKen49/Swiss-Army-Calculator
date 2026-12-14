@@ -54,6 +54,7 @@ class AppStore(private val context: Context) {
         val functions = stringPreferencesKey("functions")
         val notebook = stringPreferencesKey("notebook")
         val graphs = stringPreferencesKey("graphs")
+        val matrices = stringPreferencesKey("matrices")
     }
 
     private val data: Flow<Preferences> = context.dataStore.data.catch {
@@ -86,6 +87,11 @@ class AppStore(private val context: Context) {
     val graphs: Flow<String> = data.map { it[Keys.graphs].orEmpty() }
 
     suspend fun saveGraphs(text: String) = write { it[Keys.graphs] = text }
+
+    /** Matrices A, B and C, as written by MatrixState.encode. */
+    val matrices: Flow<String> = data.map { it[Keys.matrices].orEmpty() }
+
+    suspend fun saveMatrices(text: String) = write { it[Keys.matrices] = text }
 
     /** The calculator lines and memories, as written by NotebookCodec. */
     val notebook: Flow<String> = data.map { it[Keys.notebook].orEmpty() }
