@@ -3,7 +3,10 @@ package com.offline.calculator.calc
 import com.offline.calculator.mathedit.BoxKind
 import com.offline.calculator.mathedit.Node
 
-enum class MenuKind { CONSTANTS, CONVERSIONS, ANGLES, CLEAR }
+enum class MenuKind { CONSTANTS, CONVERSIONS, ANGLES, CLEAR, MODE }
+
+/** What the Calculate tab does; SHIFT AC chooses. */
+enum class CalcMode(val label: String) { DEFAULT("Calculator"), EQUATION("Equation solver") }
 
 /** Everything a key can do. */
 sealed interface Cmd {
@@ -23,7 +26,7 @@ sealed interface Cmd {
     data object Recall : Cmd
     data class MemoryAdd(val sign: Int) : Cmd
     data object Dms : Cmd
-    data class Eng(val step: Int) : Cmd
+    data object Eng : Cmd
     data class Menu(val kind: MenuKind) : Cmd
 }
 
@@ -47,11 +50,9 @@ object ScientificKeys {
     /** Layout 1: the number pad. */
     val numbers: List<List<SciKey>> = listOf(
         listOf(
-            number("7", "CONST", Cmd.Menu(MenuKind.CONSTANTS)),
-            number("8", "CONV", Cmd.Menu(MenuKind.CONVERSIONS)),
-            number("9", "CLR", Cmd.Menu(MenuKind.CLEAR)),
-            SciKey("DEL", Cmd.Delete, tone = Tone.ACTION),
-            SciKey("AC", Cmd.Clear, tone = Tone.ACTION),
+            number("7"), number("8"), number("9"),
+            SciKey("DEL", Cmd.Delete, "CLR", Cmd.Menu(MenuKind.CLEAR), Tone.ACTION),
+            SciKey("AC", Cmd.Clear, "MODE", Cmd.Menu(MenuKind.MODE), Tone.ACTION),
         ),
         listOf(
             number("4"), number("5"), number("6"),
@@ -78,18 +79,18 @@ object ScientificKeys {
             SciKey("CALC", Cmd.Calc, "SOLVE", Cmd.Solve),
             SciKey("∫", Cmd.Template(BoxKind.INTEGRAL), "d/dx", Cmd.Template(BoxKind.DERIVATIVE)),
             SciKey("x⁻¹", Cmd.Power("−1"), "x!", operator("!")),
-            SciKey("log▫", Cmd.Template(BoxKind.LOGBASE), "Σ", Cmd.Template(BoxKind.SUM)),
+            SciKey("CONST", Cmd.Menu(MenuKind.CONSTANTS), "CONV", Cmd.Menu(MenuKind.CONVERSIONS)),
         ),
         listOf(
             SciKey("▫/▫", Cmd.Template(BoxKind.FRACTION), "▫▫/▫", Cmd.Template(BoxKind.MIXED)),
             SciKey("√", Cmd.Template(BoxKind.SQRT), "∛", type("∛(", "cbrt(")),
             SciKey("x²", Cmd.Power("2"), "x³", Cmd.Power("3")),
             SciKey("xʸ", Cmd.Power(), "ʸ√", Cmd.Template(BoxKind.ROOT)),
-            SciKey("log", type("log("), "10ˣ", Cmd.TenPower),
+            SciKey("log", type("log("), "log▫", Cmd.Template(BoxKind.LOGBASE)),
             SciKey("ln", type("ln("), "eˣ", Cmd.EPower),
         ),
         listOf(
-            SciKey("e", type("e")),
+            SciKey("Σ", Cmd.Template(BoxKind.SUM)),
             SciKey("°′″", Cmd.Dms),
             SciKey("hyp", Cmd.Hyp, "Abs", Cmd.Template(BoxKind.ABS)),
             SciKey("sin", Cmd.Trig("sin", false), "sin⁻¹", Cmd.Trig("sin", true)),
@@ -98,7 +99,7 @@ object ScientificKeys {
         ),
         listOf(
             SciKey("RCL", Cmd.Recall, "STO", Cmd.Store),
-            SciKey("ENG", Cmd.Eng(-1), "←ENG", Cmd.Eng(1)),
+            SciKey("ENG", Cmd.Eng),
             SciKey("(", type("("), "%", operator("%")),
             SciKey(")", type(")"), ",", type(",")),
             SciKey("Ran#", type("Ran#", "ran#"), "RanInt", type("RanInt(", "ranint(")),
@@ -143,6 +144,7 @@ object ScientificKeys {
         constant("NA", "6.02214076E23"), constant("k", "1.380649E-23"), constant("R", "8.314462618"),
         constant("F", "96485.33212"), constant("σ", "5.670374419E-8"), constant("ε0", "8.8541878188E-12"),
         constant("µ0", "1.25663706127E-6"), constant("atm", "101325"),
+        "e (Euler's number)" to type("e"),
     )
 
     val conversions: List<Pair<String, Cmd>> = listOf(

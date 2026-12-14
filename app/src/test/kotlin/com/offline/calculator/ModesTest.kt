@@ -1,0 +1,137 @@
+package com.offline.calculator
+
+import com.offline.calculator.calc.Cmd
+import com.offline.calculator.calc.Format
+import com.offline.calculator.calc.MemoryName
+import com.offline.calculator.calc.Notebook
+import com.offline.calculator.calc.NotebookCodec
+import com.offline.calculator.calc.NotebookLogic
+import com.offline.calculator.calc.Prompt
+import com.offline.calculator.calc.ScientificKeys
+import com.offline.calculator.convert.Bases
+import com.offline.calculator.engine.AngleMode
+import com.offline.calculator.engine.CalcException
+import com.offline.calculator.engine.NumberFormat
+import com.offline.calculator.graph.GraphBook
+import com.offline.calculator.graph.GraphCodec
+import com.offline.calculator.graph.GraphMath
+import com.offline.calculator.solver.LinearSystem
+import com.offline.calculator.solver.Polynomial
+import com.offline.calculator.solver.SolverForm
+import com.offline.calculator.solver.SolverKind
+import java.math.BigInteger
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ModesTest {
+    private val logic = NotebookLogic(AngleMode.RAD)
+
+    private fun typed(text: String, with: NotebookLogic = logic) =
+        text.fold(Notebook()) { state, c -> with.type(state, c).state }
+
+    private fun key(label: String) = (ScientificKeys.numbers + ScientificKeys.functions).flatten().single { it.label == label }
+
+    @Test fun movedKeys() {
+        val labels = ScientificKeys.functions.flatten().map { it.label }
+        assertTrue("Σ" in labels && "CONST" in labels && "e" !in labels && "log▫" !in labels)
+        assertEquals("log▫", key("log").shiftLabel)
+        assertEquals("CLR", key("DEL").shiftLabel)
+        assertEquals("MODE", key("AC").shiftLabel)
+        assertEquals("", key("ENG").shiftLabel)
+        assertEquals("", key("7").shiftLabel)
+        assertTrue(ScientificKeys.constants.any { it.first.startsWith("e ") })
+    }
+
+    @Test fun namedMemories() {
+        assertEquals("R12", MemoryName.clean(" R 1«2»3"))
+        var state = logic.store(Notebook(), "kg", 12.0)
+        state = logic.store(state, "A", 3.0)
+        assertEquals(mapOf('A' to 3.0), state.variables)
+        state = logic.recall(state, "kg").state
+        state = logic.type(state, '+').state
+        state = logic.recall(state, "A").state
+        assertEquals("15", logic.evaluate(state).state.line.answer!!.text())
+        val saved = NotebookCodec.decode(NotebookCodec.encode(state))
+        assertEquals(mapOf("kg" to 12.0), saved.named)
+        assertEquals("15", logic.evaluate(saved).state.line.answer!!.text())
+        assertTrue(logic.evaluate(saved.copy(named = emptyMap())).state.line.error!!.contains("kg"))
+    }
+
+    @Test fun exponentWheel() {
+        assertEquals("123400E-2", NumberFormat.withExponent(1234.0, -2))
+        assertEquals("1234", NumberFormat.withExponent(1234.0, 0))
+        assertEquals("12.34E2", NumberFormat.withExponent(1234.0, 2))
+        val asked = logic.press(typed("1234"), key("ENG"))
+        assertEquals(Prompt.Exponent(1234.0, 0), asked.prompt)
+        val set = logic.setExponent(asked.state, 1)
+        assertEquals(Format.EXPONENT, set.line.answer!!.format)
+        assertEquals("123.4E1", set.line.answer!!.text())
+    }
+
+    @Test fun equationMode() {
+        val solver = NotebookLogic(AngleMode.RAD, solver = true)
+        var state = typed("x", solver)
+        state = solver.run(state, Cmd.Power("2")).state
+        state = solver.type(solver.right(state), '=').state
+        state = solver.type(state, '4').state
+        assertEquals("x = -2, 2", solver.run(state, Cmd.Equals).state.line.answer!!.label)
+    }
+
+    @Test fun polynomials() {
+        assertEquals(listOf("2", "3"), Polynomial.roots(listOf(1.0, -5.0, 6.0)).map { it.text() })
+        assertEquals(listOf("i", "−i"), Polynomial.roots(listOf(1.0, 0.0, 1.0)).map { it.text() })
+        assertEquals(listOf("1", "1", "1"), Polynomial.roots(listOf(1.0, -3.0, 3.0, -1.0)).map { it.text() })
+        assertEquals(listOf("1", "1.0005"), Polynomial.roots(listOf(1.0, -2.0005, 1.0005)).map { it.text() })
+        assertEquals(
+            listOf("1", "2", "3", "4", "5", "6"),
+            Polynomial.roots(listOf(1.0, -21.0, 175.0, -735.0, 1624.0, -1764.0, 720.0)).map { it.text() },
+        )
+        assertEquals(listOf("0", "0", "2"), Polynomial.roots(listOf(1.0, -2.0, 0.0, 0.0)).map { it.text() })
+    }
+
+    @Test fun simultaneous() {
+        assertEquals(listOf(2.0, 1.0), LinearSystem.solve(listOf(listOf(1.0, 1.0, 3.0), listOf(1.0, -1.0, 1.0))))
+        assertEquals(
+            "Infinitely many solutions",
+            assertThrows(CalcException::class.java) {
+                LinearSystem.solve(listOf(listOf(1.0, 1.0, 2.0), listOf(2.0, 2.0, 4.0)))
+            }.message,
+        )
+        assertEquals(
+            "No solution",
+            assertThrows(CalcException::class.java) {
+                LinearSystem.solve(listOf(listOf(1.0, 1.0, 2.0), listOf(1.0, 1.0, 3.0)))
+            }.message,
+        )
+        var form = SolverForm(SolverKind.SIMULTANEOUS)
+        listOf("1", "1", "3", "1", "-1", "1").forEachIndexed { i, text -> form = form.with(i, text) }
+        assertEquals(listOf("x = 2", "y = 1"), form.solve())
+        assertEquals("1", form.copy(unknowns = 3).text(1))
+    }
+
+    @Test fun numberBases() {
+        fun value(text: String, base: Int) = Bases.evaluate(text, base)
+        assertEquals("FF", Bases.format(value("255", 10), 16))
+        assertEquals(BigInteger.valueOf(5), value("12", 3))
+        assertEquals(BigInteger.valueOf(8), value("1100&1010", 2))
+        assertEquals(BigInteger.valueOf(14), value("1100|1010", 2))
+        assertEquals(BigInteger.valueOf(6), value("1100⊕1010", 2))
+        assertEquals(BigInteger.valueOf(-6), value("~5", 10))
+        assertEquals(BigInteger.valueOf(40), value("5≪3", 10))
+        assertEquals(BigInteger.valueOf(17), value("2+3×5", 10))
+        assertEquals(BigInteger.valueOf(35), value("z", 36))
+        assertThrows(CalcException::class.java) { value("2", 2) }
+        assertThrows(CalcException::class.java) { value("1≪999999", 10) }
+    }
+
+    @Test fun graphExtras() {
+        val low = GraphMath.extrema(-10.0, 10.0, maximum = false) { (it - 1) * (it - 1) - 4 }.single()
+        assertEquals(1.0, low.x, 1e-6)
+        assertEquals(-4.0, low.y, 1e-9)
+        assertTrue(GraphMath.extrema(-10.0, 10.0, maximum = true) { 1 / (it * it) }.isEmpty())
+        val book = GraphBook().update(1) { it.copy(sliders = mapOf('A' to 2.5)) }
+        assertEquals(book, GraphCodec.decode(GraphCodec.encode(book)))
+    }
+}

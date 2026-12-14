@@ -17,6 +17,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -27,7 +28,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.offline.calculator.AppViewModel
 import com.offline.calculator.R
+import com.offline.calculator.calc.CalcMode
 import com.offline.calculator.data.Settings
+import com.offline.calculator.solver.SolverKind
 import com.offline.calculator.ui.common.IconKey
 import com.offline.calculator.ui.common.QuestionDialog
 import com.offline.calculator.ui.screens.CalculatorScreen
@@ -49,6 +52,15 @@ private enum class Page { NONE, HISTORY, SETTINGS }
 fun CalculatorApp(model: AppViewModel, settings: Settings) {
     var tab by rememberSaveable { mutableStateOf(Tab.CALCULATOR) }
     var page by rememberSaveable { mutableStateOf(Page.NONE) }
+    // Choosing a mode from any screen shows it.
+    var seenChoices by rememberSaveable { mutableStateOf(model.modeChoices) }
+    LaunchedEffect(model.modeChoices) {
+        if (seenChoices != model.modeChoices) {
+            seenChoices = model.modeChoices
+            tab = Tab.CALCULATOR
+            page = Page.NONE
+        }
+    }
     BackHandler(enabled = page != Page.NONE || tab != Tab.CALCULATOR) {
         if (page != Page.NONE) page = Page.NONE else tab = Tab.CALCULATOR
     }
@@ -127,8 +139,17 @@ private fun UndoButtons(model: AppViewModel, settings: Settings, tab: Tab) {
         canRedo = model.canRedoConverter
         undo = { model.undoConverter() }
         redo = { model.redoConverter() }
+    } else if (tab == Tab.CALCULATOR && model.mode == CalcMode.EQUATION && model.solverForm.kind != SolverKind.EQUATION) {
+        canUndo = model.canUndoSolver
+        canRedo = model.canRedoSolver
+        undo = { model.undoSolver() }
+        redo = { model.redoSolver() }
     } else {
-        val session = if (tab == Tab.GRAPH) model.graphSession(model.book.tab.id) else model.calculator
+        val session = when {
+            tab == Tab.GRAPH -> model.graphSession(model.book.tab.id)
+            model.mode == CalcMode.EQUATION -> model.solver
+            else -> model.calculator
+        }
         val lines = session.state.lines
         canUndo = lines.isNotEmpty() && session.canUndo
         canRedo = session.canRedo

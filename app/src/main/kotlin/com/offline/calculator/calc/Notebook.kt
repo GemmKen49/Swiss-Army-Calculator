@@ -7,6 +7,7 @@ import com.offline.calculator.engine.EvalContext
 import com.offline.calculator.engine.ExpressionParser
 import com.offline.calculator.engine.NumberFormat
 import com.offline.calculator.engine.Numerics
+import com.offline.calculator.graph.GraphMath
 import com.offline.calculator.mathedit.BoxKind
 import com.offline.calculator.mathedit.Cursor
 import com.offline.calculator.mathedit.Editor
@@ -15,7 +16,8 @@ import com.offline.calculator.mathedit.MathCodec
 import com.offline.calculator.mathedit.Node
 import kotlin.math.abs
 
-enum class Format { DECIMAL, FRACTION, MIXED, DMS, ENG }
+/** EXPONENT shows the number times a chosen power of ten; ENG is kept for answers saved earlier. */
+enum class Format { DECIMAL, FRACTION, MIXED, DMS, ENG, EXPONENT }
 
 data class Answer(
     val value: Double,
@@ -27,6 +29,7 @@ data class Answer(
     fun text(): String = label ?: when (format) {
         Format.DMS -> NumberFormat.sexagesimal(value)
         Format.ENG -> NumberFormat.engineering(value, engShift)
+        Format.EXPONENT -> NumberFormat.withExponent(value, engShift)
         Format.FRACTION -> NumberFormat.fraction(value)
             ?.let { "${if (it.negative) "-" else ""}${it.numerator}/${it.denominator}" } ?: NumberFormat.format(value)
         Format.MIXED -> NumberFormat.fraction(value)?.let {
@@ -69,6 +72,8 @@ data class Notebook(
     val hyp: Boolean = false,
     val variables: Map<Char, Double> = emptyMap(),
     val ans: Double? = null,
+    /** Memories under names typed in the STO box. */
+    val named: Map<String, Double> = emptyMap(),
 ) {
     val line get() = lines[active.coerceIn(0, lines.lastIndex)]
 }
@@ -79,16 +84,39 @@ sealed interface Prompt {
     data class Menu(val kind: MenuKind) : Prompt
     /** CALC: ask for the value of each memory used. */
     data class Values(val variables: Map<Char, Double>) : Prompt
-    /** STO: ask which letter keeps [value]. */
-    data class Store(val value: Double, val variables: Map<Char, Double>) : Prompt
-    /** RCL: ask which letter to insert. */
-    data class Recall(val variables: Map<Char, Double>) : Prompt
+    /** STO: ask for the letter or symbol that keeps [value]. */
+    data class Store(val value: Double) : Prompt
+    /** RCL: ask which stored value to insert. */
+    data object Recall : Prompt
+    /** ENG: pick the power of ten to show [value] with. */
+    data class Exponent(val value: Double, val current: Int) : Prompt
+}
+
+/** Rules for the names typed in the STO box. */
+object MemoryName {
+    const val MAX = 3
+
+    /** Removes what cannot be part of a name and keeps the first [MAX] characters. */
+    fun clean(text: String): String =
+        text.filter { !it.isWhitespace() && !it.isISOControl() && it != '«' && it != '»' }.take(MAX)
+
+    /** A–F, X, Y and M are the built-in memories, also reachable from the ALPHA keyboard. */
+    fun isClassic(name: String) = name.length == 1 && name[0] in ExpressionParser.VARIABLES
+
+    /** Everything stored, built-in memories first. */
+    fun all(state: Notebook): List<Pair<String, Double>> =
+        state.variables.entries.sortedBy { ExpressionParser.VARIABLES.indexOf(it.key) }.map { "${it.key}" to it.value } +
+            state.named.toList()
 }
 
 data class Outcome(val state: Notebook, val record: Record? = null, val prompt: Prompt? = null)
 
 /** All calculator behaviour, free of Android types so it can be tested. */
-class NotebookLogic(private val angle: AngleMode) {
+class NotebookLogic(
+    private val angle: AngleMode,
+    /** Equation mode: "=" solves the line for x. */
+    private val solver: Boolean = false,
+) {
     private val maxLines = 50
 
     fun press(state: Notebook, key: SciKey): Outcome {
@@ -109,13 +137,13 @@ class NotebookLogic(private val angle: AngleMode) {
                 insert(state, Cmd.Type(Node.Token(show, code)))
             }
             is Cmd.Type, is Cmd.Template, is Cmd.Power, Cmd.TenPower, Cmd.EPower -> insert(state, command)
-            Cmd.Equals -> evaluate(state)
+            Cmd.Equals -> if (solver) solveAll(state) else evaluate(state)
             Cmd.Delete -> Outcome(delete(state))
             Cmd.Clear -> Outcome(clear(state))
-            Cmd.Solve -> solve(state)
-            Cmd.Calc -> calc(state)
+            Cmd.Solve -> if (solver) solveAll(state) else solve(state)
+            Cmd.Calc -> if (solver) solveAll(state) else calc(state)
             Cmd.Store -> askStore(state)
-            Cmd.Recall -> Outcome(state, prompt = Prompt.Recall(state.variables))
+            Cmd.Recall -> Outcome(state, prompt = Prompt.Recall)
             is Cmd.MemoryAdd -> memoryAdd(state, command.sign)
             Cmd.Dms ->
                 if (state.line.answer != null && state.fresh) {
@@ -123,10 +151,7 @@ class NotebookLogic(private val angle: AngleMode) {
                 } else {
                     insert(state, Cmd.Type(Node.Token("°")))
                 }
-            is Cmd.Eng -> Outcome(reformat(state) {
-                if (it.format == Format.ENG) it.copy(engShift = (it.engShift + command.step).coerceIn(-3, 3))
-                else it.copy(format = Format.ENG, engShift = 0)
-            })
+            Cmd.Eng -> askExponent(state)
             is Cmd.Menu -> Outcome(state, prompt = Prompt.Menu(command.kind))
         }
     }
@@ -173,7 +198,7 @@ class NotebookLogic(private val angle: AngleMode) {
     fun type(start: Notebook, char: Char): Outcome {
         val state = start.copy(shift = false, hyp = false)
         return when (char) {
-            '\n' -> evaluate(state)
+            '\n' -> if (solver) solveAll(state) else evaluate(state)
             ' ' -> Outcome(state)
             '^' -> insert(state, Cmd.Power())
             '/' -> {
@@ -252,7 +277,7 @@ class NotebookLogic(private val angle: AngleMode) {
     // Calculating
 
     private fun context(state: Notebook, budget: Budget = Budget()) =
-        EvalContext(angle = angle, ans = state.ans, variables = state.variables, budget = budget)
+        EvalContext(angle = angle, ans = state.ans, variables = state.variables, named = state.named, budget = budget)
 
     private fun finish(state: Notebook, answer: Answer?, error: String?): Notebook {
         val line = state.line.copy(editor = state.line.editor.toEnd(), answer = answer, error = error)
@@ -330,6 +355,44 @@ class NotebookLogic(private val angle: AngleMode) {
         }
     }
 
+    /** Every solution near zero, not just one. Without "=" the line is set equal to zero. */
+    private fun solveAll(state: Notebook): Outcome {
+        if (state.line.editor.isEmpty) return Outcome(state)
+        return try {
+            val sides = Linearizer.code(state.line.editor.nodes).split('=')
+            if (sides.size > 2) throw CalcException("Use only one =")
+            val left = ExpressionParser.parse(sides[0])
+            val right = sides.getOrNull(1)?.let { ExpressionParser.parse(it) }
+            val base = context(state, Budget(20_000_000))
+            var failure: CalcException? = null
+            val f = { x: Double ->
+                val at = base.copy(variables = state.variables + ('X' to x), x = x)
+                try {
+                    left.eval(at) - (right?.eval(at) ?: 0.0)
+                } catch (e: CalcException) {
+                    failure = e
+                    Double.NaN
+                }
+            }
+            // A fine pass close to zero, then a coarse one further out.
+            val near = GraphMath.roots(-20.0, 20.0, samples = 4000, limit = 100, f = f)
+            val far = GraphMath.roots(-1000.0, 1000.0, samples = 20_000, limit = 200, f = f)
+            val found = near + far.filter { abs(it) > 20.0 }
+            val roots = found.ifEmpty { listOf(Numerics.solve(0.0, f)) }
+                .map { root -> (Math.rint(root * 1e9) / 1e9).takeIf { abs(f(it)) <= abs(f(root)) } ?: root }
+            if (roots.isEmpty()) throw failure ?: CalcException("No solution found")
+            val shown = roots.sortedBy { abs(it) }.take(6).sorted()
+            val more = if (roots.size > shown.size) ", …" else ""
+            val closest = shown.minBy { abs(it) }
+            val label = "x = " + shown.joinToString { NumberFormat.format(it, 10) } + more
+            val answer = Answer(closest, label = label)
+            val next = state.copy(ans = closest, variables = state.variables + ('X' to closest))
+            Outcome(finish(next, answer, null), record(next, answer))
+        } catch (e: CalcException) {
+            Outcome(finish(state, null, e.message))
+        }
+    }
+
     private fun calc(state: Notebook): Outcome {
         if (state.line.editor.isEmpty) return Outcome(state)
         return try {
@@ -351,13 +414,34 @@ class NotebookLogic(private val angle: AngleMode) {
     private fun askStore(state: Notebook): Outcome {
         val done = answered(state)
         val value = done.state.line.answer?.value ?: done.state.ans.takeIf { state.line.editor.isEmpty } ?: return done
-        return done.copy(prompt = Prompt.Store(value, done.state.variables))
+        return done.copy(prompt = Prompt.Store(value))
     }
 
-    fun store(state: Notebook, name: Char, value: Double) = state.copy(variables = state.variables + (name to value))
+    fun store(state: Notebook, name: String, value: Double): Notebook {
+        val clean = MemoryName.clean(name)
+        return when {
+            clean.isEmpty() -> state
+            MemoryName.isClassic(clean) -> state.copy(variables = state.variables + (clean[0] to value))
+            else -> state.copy(named = state.named + (clean to value))
+        }
+    }
 
     /** RCL: puts the chosen memory into the expression. */
-    fun recall(state: Notebook, name: Char): Outcome = insert(state, Cmd.Type(Node.Token(name.toString())))
+    fun recall(state: Notebook, name: String): Outcome {
+        val code = if (MemoryName.isClassic(name)) name else "«$name»"
+        return insert(state, Cmd.Type(Node.Token(name, code)))
+    }
+
+    private fun askExponent(state: Notebook): Outcome {
+        val done = answered(state)
+        val answer = done.state.line.answer ?: return done
+        if (answer.label != null) return done
+        val current = if (answer.format == Format.EXPONENT) answer.engShift else 0
+        return done.copy(prompt = Prompt.Exponent(answer.value, current))
+    }
+
+    fun setExponent(state: Notebook, exponent: Int) =
+        reformat(state) { it.copy(format = Format.EXPONENT, engShift = exponent) }
 
     /** Tapping an answer cycles fraction, mixed number and decimal, as far as each applies. */
     fun cycleFormat(state: Notebook, index: Int): Notebook {
@@ -411,7 +495,7 @@ object NotebookCodec {
     private const val FIELD = '\u001E'
 
     fun encode(state: Notebook): String {
-        val memories = state.variables.entries.joinToString("$ITEM") { "${it.key}$FIELD${it.value}" }
+        val memories = MemoryName.all(state).joinToString("$ITEM") { "${it.first}$FIELD${it.second}" }
         val lines = state.lines.joinToString("$ITEM") { line ->
             val a = line.answer
             listOf(
@@ -425,12 +509,13 @@ object NotebookCodec {
     fun decode(text: String): Notebook {
         val parts = text.split(SECTION)
         if (parts.size != 4) return Notebook()
-        val memories = parts[2].split(ITEM).mapNotNull {
+        val stored = parts[2].split(ITEM).mapNotNull {
             val pair = it.split(FIELD)
-            val name = pair[0].singleOrNull()
             val value = pair.getOrNull(1)?.toDoubleOrNull()
-            if (name == null || value == null) null else name to value
-        }.toMap()
+            if (pair[0].isEmpty() || value == null) null else pair[0] to value
+        }
+        val memories = stored.filter { MemoryName.isClassic(it.first) }.associate { it.first[0] to it.second }
+        val named = stored.filterNot { MemoryName.isClassic(it.first) }.toMap()
         val lines = parts[3].split(ITEM).map {
             val f = it.split(FIELD)
             val value = f.getOrNull(1)?.toDoubleOrNull()
@@ -443,6 +528,6 @@ object NotebookCodec {
             Line(Editor(MathCodec.decode(f[0])).toEnd(), answer)
         }
         val active = (parts[1].toIntOrNull() ?: 0).coerceIn(0, lines.lastIndex)
-        return Notebook(lines, active, variables = memories, ans = parts[0].toDoubleOrNull())
+        return Notebook(lines, active, variables = memories, ans = parts[0].toDoubleOrNull(), named = named)
     }
 }

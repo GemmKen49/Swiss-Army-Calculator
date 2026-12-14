@@ -53,3 +53,14 @@ The angle button on the plot switches that tab between DEG, RAD and GRA.
 - `200+10%` gives 220. `E` means scientific notation (`1.5E3`); `e` is the constant.
 - Signing: keep a private backup of your keystore values. Without the same key,
   Android will not install an update over the existing app.
+
+## Modes, memories and number bases
+- SHIFT AC chooses the mode: Calculator or Equation solver (polynomials to degree 6, 2–3 simultaneous
+  equations, or any equation in x).
+- SHIFT RCL (STO) keeps a value under a name of up to 3 characters; RCL lists what is stored.
+- ENG opens a wheel to choose the power of ten.
+- Converter → Operations: bases 2–36 with + − × ÷, remainder, AND, OR, XOR, NOT and shifts (whole numbers).
+
+## Graph tools
+Tangent line and area shading (buttons at the bottom left of the plot), sliders for the letters A–F and M,
+minimum and maximum under "Key points", and save as image (Pictures/Calculator).

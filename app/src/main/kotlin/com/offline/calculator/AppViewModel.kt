@@ -8,6 +8,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.offline.calculator.calc.CalcMode
 import com.offline.calculator.calc.EditorSession
 import com.offline.calculator.calc.Line
 import com.offline.calculator.calc.Notebook
@@ -26,6 +27,7 @@ import com.offline.calculator.graph.GraphTab
 import com.offline.calculator.mathedit.Editor
 import com.offline.calculator.mathedit.MathCodec
 import com.offline.calculator.mathedit.Node
+import com.offline.calculator.solver.SolverForm
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
@@ -48,6 +50,63 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         private set
     var question by mutableStateOf<Question?>(null)
         private set
+
+    /** What the Calculate tab shows; SHIFT AC changes it. */
+    var mode by mutableStateOf(CalcMode.DEFAULT)
+        private set
+    /** Counts choices, so picking a mode from another screen opens it even if it was already set. */
+    var modeChoices by mutableStateOf(0)
+        private set
+
+    fun chooseMode(next: CalcMode) {
+        mode = next
+        modeChoices++
+    }
+
+    /** Lines of the "Any equation" solver. */
+    var equations by mutableStateOf(Notebook())
+        private set
+    var solverForm by mutableStateOf(SolverForm())
+        private set
+    /** Lines of the last solution of [solverForm]; empty once a box changes. */
+    var solutions by mutableStateOf(emptyList<String>())
+        private set
+    private val solverUndo = UndoStack<SolverForm>()
+    val canUndoSolver get() = solverForm.let { solverUndo.canUndo }
+    val canRedoSolver get() = solverForm.let { solverUndo.canRedo }
+
+    fun editSolver(next: SolverForm) {
+        if (next == solverForm) return
+        // Switching type or size is not something to undo; typing is.
+        val typed = next.polynomial != solverForm.polynomial || next.system != solverForm.system
+        if (typed) solverUndo.remember(solverForm)
+        solverForm = next
+        solutions = emptyList()
+    }
+
+    fun undoSolver() = restoreSolver(solverUndo.undo(solverForm))
+
+    fun redoSolver() = restoreSolver(solverUndo.redo(solverForm))
+
+    private fun restoreSolver(saved: SolverForm?) {
+        if (saved == null) return
+        solverForm = saved
+        solutions = emptyList()
+    }
+
+    fun solveForm() {
+        solutions = solverForm.solve()
+        if (solverForm.valid && solutions.any { '=' in it }) record(solverForm.summary(), solutions.joinToString("; "))
+    }
+
+    val solver = EditorSession(
+        read = { equations },
+        write = { equations = it },
+        // Memories are shared with the calculator.
+        angle = { settings.value.angleMode },
+        onRecord = { record(it.expression, it.result) },
+        solver = true,
+    )
 
     var converterUnits by mutableStateOf(ConverterUnits())
         private set
@@ -90,6 +149,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             notebook = NotebookCodec.decode(store.notebook.first())
             book = GraphCodec.decode(store.graphs.first()) ?: firstBook(store.functions.first())
+            equations = equations.copy(variables = notebook.variables, named = notebook.named)
         }
     }
 
@@ -126,8 +186,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val before = notebook
         notebook = next
         val changed = before.lines != next.lines || before.active != next.active ||
-            before.variables != next.variables || before.ans != next.ans
+            before.variables != next.variables || before.named != next.named || before.ans != next.ans
         if (changed) viewModelScope.launch { store.saveNotebook(NotebookCodec.encode(next)) }
+        // The equation solver reads the same memories.
+        if (equations.variables != next.variables || equations.named != next.named) {
+            equations = equations.copy(variables = next.variables, named = next.named)
+        }
     }
 
     private fun keepBook(next: GraphBook) {
@@ -165,6 +229,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         } else {
             MathCodec.fromText(expression)
         }
+        mode = CalcMode.DEFAULT
         calculator.load(nodes)
     }
 
@@ -176,6 +241,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         if (number != null && (number < 0 || 'E' in result)) {
             tokens = listOf(Node.Token("(")) + tokens + Node.Token(")")
         }
+        mode = CalcMode.DEFAULT
         calculator.insert(tokens)
     }
 

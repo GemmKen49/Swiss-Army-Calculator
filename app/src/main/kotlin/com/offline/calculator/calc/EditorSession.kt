@@ -42,12 +42,14 @@ class EditorSession(
     private val graph: Boolean = false,
     private val undoStack: UndoStack<Notebook> = UndoStack(),
     private val onRecord: (Record) -> Unit = {},
+    /** Equation mode: "=" solves for x. */
+    private val solver: Boolean = false,
 ) {
     val state get() = read()
     val canUndo get() = undoStack.canUndo
     val canRedo get() = undoStack.canRedo
 
-    private fun logic() = NotebookLogic(angle())
+    private fun logic() = NotebookLogic(angle(), solver)
 
     /** Writes the new state, remembering the old one if any line's content changed. */
     private fun change(next: Notebook) {
@@ -72,7 +74,7 @@ class EditorSession(
                     newLine()
                     return null
                 }
-                Cmd.Calc, Cmd.Solve, Cmd.Store, is Cmd.MemoryAdd, is Cmd.Eng -> return null
+                Cmd.Calc, Cmd.Solve, Cmd.Store, is Cmd.MemoryAdd, Cmd.Eng -> return null
                 else -> Unit
             }
         }
@@ -117,9 +119,11 @@ class EditorSession(
         apply(logic().calculateWith(state, values))
     }
 
-    fun store(name: Char, value: Double) = write(logic().store(state, name, value))
+    fun store(name: String, value: Double) = write(logic().store(state, name, value))
 
-    fun recall(name: Char) {
+    fun setExponent(exponent: Int) = write(logic().setExponent(state, exponent))
+
+    fun recall(name: String) {
         apply(logic().recall(state, name))
     }
 
@@ -133,7 +137,7 @@ class EditorSession(
 
     fun clearLines() = change(logic().clearLines(state))
 
-    fun clearMemories() = write(state.copy(variables = emptyMap(), ans = null))
+    fun clearMemories() = write(state.copy(variables = emptyMap(), named = emptyMap(), ans = null))
 
     fun undo() {
         undoStack.undo(state)?.let { write(it.copy(fresh = false, shift = false, alpha = state.alpha)) }

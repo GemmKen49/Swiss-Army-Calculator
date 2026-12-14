@@ -35,6 +35,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.offline.calculator.AppViewModel
+import com.offline.calculator.calc.CalcMode
+import com.offline.calculator.calc.EditorSession
 import com.offline.calculator.calc.ScientificKeys
 import com.offline.calculator.data.Settings
 import com.offline.calculator.mathedit.Cursor
@@ -45,6 +47,10 @@ import com.offline.calculator.ui.theme.Style
 
 @Composable
 fun CalculatorScreen(model: AppViewModel, settings: Settings, panelHeight: Dp) {
+    if (model.mode == CalcMode.EQUATION) {
+        EquationScreen(model, settings, panelHeight)
+        return
+    }
     var reopen by remember { mutableIntStateOf(0) }
     val showKeys = !settings.systemKeyboard
     val session = model.calculator
@@ -54,12 +60,12 @@ fun CalculatorScreen(model: AppViewModel, settings: Settings, panelHeight: Dp) {
         val onTapDisplay = { reopen++; Unit }
         if (landscape) {
             Row(Modifier.fillMaxSize()) {
-                Display(model, settings, onTapDisplay, Modifier.weight(0.45f).fillMaxHeight().padding(end = 8.dp))
+                Display(model, settings, session, onTapDisplay, Modifier.weight(0.45f).fillMaxHeight().padding(end = 8.dp))
                 EditorPanel(model, settings, session, ScientificKeys.numbers, Modifier.weight(0.55f).fillMaxHeight())
             }
         } else {
             Column(Modifier.fillMaxSize()) {
-                Display(model, settings, onTapDisplay, Modifier.weight(1f).fillMaxWidth())
+                Display(model, settings, session, onTapDisplay, Modifier.weight(1f).fillMaxWidth())
                 // The phone keyboard replaces the built-in keys while it is in use.
                 val panel = if (showKeys) Modifier.height(panelHeight) else Modifier
                 EditorPanel(model, settings, session, ScientificKeys.numbers, panel.fillMaxWidth())
@@ -71,9 +77,14 @@ fun CalculatorScreen(model: AppViewModel, settings: Settings, panelHeight: Dp) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Display(model: AppViewModel, settings: Settings, onTap: () -> Unit, modifier: Modifier) {
+internal fun Display(
+    model: AppViewModel,
+    settings: Settings,
+    session: EditorSession,
+    onTap: () -> Unit,
+    modifier: Modifier,
+) {
     val colors = MaterialTheme.colorScheme
-    val session = model.calculator
     val state = session.state
     val scroll = rememberScrollState()
     val answerPosition = remember { BringIntoViewRequester() }
@@ -133,7 +144,7 @@ private fun Display(model: AppViewModel, settings: Settings, onTap: () -> Unit, 
                             },
                         )
                         val answer = line.answer
-                        val preview = if (active) model.preview() else null
+                        val preview = if (active && session === model.calculator) model.preview() else null
                         var result = Modifier.fillMaxWidth()
                         if (active) result = result.bringIntoViewRequester(answerPosition)
                         // Tapping an answer cycles fraction, mixed number and decimal.

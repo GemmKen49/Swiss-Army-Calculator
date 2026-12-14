@@ -33,8 +33,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -44,19 +46,21 @@ import com.offline.calculator.R
 import com.offline.calculator.calc.Cmd
 import com.offline.calculator.calc.SciKey
 import com.offline.calculator.calc.ScientificKeys
-import com.offline.calculator.convert.ConversionUnit
+import com.offline.calculator.calc.Tone
+import com.offline.calculator.convert.Bases
 import com.offline.calculator.convert.ConverterUnits
 import com.offline.calculator.convert.Units
 import com.offline.calculator.data.Settings
 import com.offline.calculator.engine.CalcException
 import com.offline.calculator.engine.ExpressionParser
 import com.offline.calculator.engine.NumberFormat
+import com.offline.calculator.mathedit.Node
 import com.offline.calculator.ui.common.ExpressionField
 import com.offline.calculator.ui.common.IconKey
-import com.offline.calculator.ui.common.KeyAction
 import com.offline.calculator.ui.common.ScientificKeypad
 import com.offline.calculator.ui.common.ToolbarHeight
-import com.offline.calculator.ui.common.applyKey
+import com.offline.calculator.ui.common.applyNumberKey
+import java.math.BigInteger
 
 private val unitColumn = 140.dp
 
@@ -64,33 +68,73 @@ private val unitColumn = 140.dp
 fun ConverterScreen(model: AppViewModel, settings: Settings, panelHeight: Dp) {
     val units = model.converterUnits
     val input = model.converterField
-    val category = Units.categories[units.category]
-    val from = category.units[units.from]
-    val to = category.units[units.to]
-    val value = try {
+    val bases = units.isOperations
+    val categories = Units.categories.map { it.name } + "Operations"
+    // In Operations the "units" are number bases.
+    val category = if (bases) null else Units.categories[units.category]
+    val unitNames = category?.units?.map { "${it.name} (${it.symbol})" }
+        ?: Bases.range.map { "${Bases.name(it)} ($it)" }
+    fun shortName(index: Int) = category?.units?.get(index)?.name ?: Bases.name(Bases.range.first + index)
+    fun symbol(index: Int) = category?.units?.get(index)?.symbol ?: "₍${subscript(Bases.range.first + index)}₎"
+    val fromBase = Bases.range.first + units.from
+
+    var problem: String? = null
+    val whole: BigInteger? = if (!bases) null else try {
+        Bases.evaluate(input.text, fromBase)
+    } catch (e: CalcException) {
+        problem = e.message
+        null
+    }
+    val value: Double? = if (bases) null else try {
         ExpressionParser.evaluate(input.text)
     } catch (_: CalcException) {
         null
     }
-    fun converted(unit: ConversionUnit): String =
-        value?.let { NumberFormat.format(Units.convert(it, from, unit), 10) } ?: "—"
+    val ready = value != null || whole != null
+    fun converted(index: Int): String = when {
+        category == null -> whole?.let { Bases.format(it, Bases.range.first + index) } ?: "—"
+        else -> value?.let {
+            NumberFormat.format(Units.convert(it, category.units[units.from], category.units[index]), 10)
+        } ?: "—"
+    }
 
     fun change(next: TextFieldValue) = model.convert(field = next)
 
     fun press(key: SciKey) {
+        applyNumberKey(model.converterField, key)?.let(::change)
+    }
+
+    // Base keys insert symbols, so backspace removes exactly one character.
+    fun pressBase(key: SciKey) {
         val field = model.converterField
-        val action = when (val command = key.primary) {
-            is Cmd.Type -> KeyAction.Insert(command.token.code)
-            Cmd.TenPower -> {
-                val before = field.text.getOrNull(field.selection.start - 1)
-                val joins = before != null && (before.isDigit() || before == '.' || before == ')')
-                KeyAction.Insert(if (joins) "×10^" else "10^")
+        val start = field.selection.min
+        val end = field.selection.max
+        when (val command = key.primary) {
+            is Cmd.Type -> {
+                val text = field.text.replaceRange(start, end, command.token.code)
+                change(TextFieldValue(text, TextRange(start + command.token.code.length)))
             }
-            Cmd.Delete -> KeyAction.Backspace
-            Cmd.Clear -> KeyAction.Clear
-            else -> return
+            Cmd.Delete -> {
+                val from = if (start == end) (start - 1).coerceAtLeast(0) else start
+                change(TextFieldValue(field.text.removeRange(from, end), TextRange(from)))
+            }
+            Cmd.Clear -> change(TextFieldValue(""))
+            else -> Unit
         }
-        change(applyKey(field, action))
+    }
+
+    fun selectCategory(index: Int) {
+        val next = if (index == Units.categories.size) ConverterUnits.operations() else ConverterUnits(category = index)
+        // Numbers in another base mean nothing to the unit categories, and the other way round.
+        val keep = next.isOperations == bases
+        model.convert(next, if (keep) input else TextFieldValue("1", TextRange(1)))
+    }
+
+    fun swap() {
+        val result = whole?.let { Bases.format(it, Bases.range.first + units.to) }
+        // Swapping bases carries the result across, so it keeps the same value.
+        if (result != null) model.convert(units.swapped(), TextFieldValue(result, TextRange(result.length)))
+        else model.convert(units.swapped())
     }
 
     @Composable
@@ -98,45 +142,54 @@ fun ConverterScreen(model: AppViewModel, settings: Settings, panelHeight: Dp) {
         Column(modifier) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 TextButton(
-                    enabled = value != null,
-                    onClick = { model.record("${input.text} ${from.symbol} → ${to.symbol}", converted(to)) },
+                    enabled = ready,
+                    onClick = {
+                        model.record(
+                            "${input.text} ${symbol(units.from)} → ${symbol(units.to)}", converted(units.to),
+                        )
+                    },
                 ) { Text("Save to history") }
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-                    Picker(category.name, Units.categories.map { it.name }, Modifier.width(180.dp)) {
-                        model.convert(ConverterUnits(category = it), input)
-                    }
+                    Picker(categories[units.category], categories, Modifier.width(180.dp), ::selectCategory)
                 }
             }
 
             // Source and target stay put; only the unit list below scrolls.
-            val unitNames = category.units.map { "${it.name} (${it.symbol})" }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Picker(from.name, unitNames, Modifier.width(unitColumn)) { model.convert(units.copy(from = it)) }
+                Picker(shortName(units.from), unitNames, Modifier.width(unitColumn)) { model.convert(units.copy(from = it)) }
                 Box(Modifier.weight(1f).padding(horizontal = 8.dp)) {
                     ExpressionField(
                         input, ::change, settings.systemKeyboard, TextStyle(fontSize = 32.sp), Modifier.fillMaxWidth(),
                     )
                 }
-                Text(from.symbol)
+                Text(symbol(units.from))
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.width(unitColumn), contentAlignment = Alignment.Center) {
-                    IconKey(R.drawable.ic_swap, "Swap units", settings) { model.convert(units.swapped()) }
+                    IconKey(R.drawable.ic_swap, "Swap", settings) { swap() }
                 }
                 HorizontalDivider(Modifier.weight(1f), thickness = 2.dp, color = MaterialTheme.colorScheme.outline)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Picker(to.name, unitNames, Modifier.width(unitColumn)) { model.convert(units.copy(to = it)) }
-                Answer(converted(to), Modifier.weight(1f).padding(horizontal = 8.dp))
-                Text(to.symbol)
+                Picker(shortName(units.to), unitNames, Modifier.width(unitColumn)) { model.convert(units.copy(to = it)) }
+                Answer(converted(units.to), Modifier.weight(1f).padding(horizontal = 8.dp))
+                Text(symbol(units.to))
+            }
+            if (bases) {
+                Text(
+                    problem ?: "& AND · | OR · ⊕ XOR · ~ NOT · ≪ ≫ shift · % remainder. Whole numbers only.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (problem != null) MaterialTheme.colorScheme.error
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             HorizontalDivider(Modifier.padding(top = 4.dp))
 
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                category.units.forEachIndexed { index, unit ->
+                unitNames.indices.forEach { index ->
                     Row(Modifier.fillMaxWidth().clickable { model.convert(units.copy(to = index)) }.padding(vertical = 8.dp)) {
-                        Text(unit.name, Modifier.weight(1f))
-                        Text("${converted(unit)} ${unit.symbol}")
+                        Text(shortName(index), Modifier.padding(end = 12.dp))
+                        Text("${converted(index)} ${symbol(index)}", Modifier.weight(1f), textAlign = TextAlign.End)
                     }
                 }
             }
@@ -145,7 +198,8 @@ fun ConverterScreen(model: AppViewModel, settings: Settings, panelHeight: Dp) {
 
     @Composable
     fun Keys(modifier: Modifier) {
-        ScientificKeypad(ScientificKeys.converter, settings, ::press, modifier)
+        if (bases) ScientificKeypad(baseKeys(fromBase), settings, ::pressBase, modifier)
+        else ScientificKeypad(ScientificKeys.converter, settings, ::press, modifier)
     }
 
     BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 4.dp)) {
@@ -164,6 +218,24 @@ fun ConverterScreen(model: AppViewModel, settings: Settings, panelHeight: Dp) {
             }
         }
     }
+}
+
+private fun subscript(number: Int) = number.toString().map { "₀₁₂₃₄₅₆₇₈₉"[it - '0'] }.joinToString("")
+
+/** Operations on top, then exactly the digits the source base has. */
+private fun baseKeys(base: Int): List<List<SciKey>> {
+    fun key(label: String, code: String = label, tone: Tone = Tone.FUNCTION) =
+        SciKey(label, Cmd.Type(Node.Token(label, code)), tone = tone)
+    val operations = listOf(
+        listOf(
+            key("AND", "&"), key("OR", "|"), key("XOR", "⊕"), key("NOT", "~"), key("mod", "%"),
+            SciKey("DEL", Cmd.Delete, tone = Tone.ACTION), SciKey("AC", Cmd.Clear, tone = Tone.ACTION),
+        ),
+        listOf(key("<<", "≪"), key(">>", "≫"), key("("), key(")"), key("+"), key("−"), key("×"), key("÷")),
+    )
+    val digits = (0 until base).map { it.toString(base).uppercase() }
+    val columns = if (base <= 10) 5 else 6
+    return operations + digits.chunked(columns).map { row -> row.map { key(it, tone = Tone.NUMBER) } }
 }
 
 /** The result on one line, right aligned; long values scroll sideways and show their end. */

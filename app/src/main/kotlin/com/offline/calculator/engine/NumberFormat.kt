@@ -66,6 +66,21 @@ object NumberFormat {
         return "$sign$degrees°$minutes°$seconds°"
     }
 
+    /** [value] written as a number times ten to the power [exponent], for the ENG wheel. */
+    fun withExponent(value: Double, exponent: Int): String {
+        if (!value.isFinite() || value == 0.0) return format(value)
+        val rounded = BigDecimal(value).round(MathContext(10, RoundingMode.HALF_UP))
+        val mantissa = rounded.movePointLeft(exponent).stripTrailingZeros().toPlainString()
+        return if (exponent == 0) mantissa else "${mantissa}E$exponent"
+    }
+
+    /** The power of ten of the first digit: 2 for 123.4. */
+    fun order(value: Double): Int {
+        if (!value.isFinite() || value == 0.0) return 0
+        val rounded = BigDecimal(value).round(MathContext(10, RoundingMode.HALF_UP))
+        return rounded.precision() - rounded.scale() - 1
+    }
+
     /** Engineering notation: the exponent is a multiple of three, moved by [shift] steps. */
     fun engineering(value: Double, shift: Int = 0): String {
         if (!value.isFinite() || value == 0.0) return format(value)

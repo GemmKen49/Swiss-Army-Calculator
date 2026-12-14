@@ -26,6 +26,8 @@ data class GraphTab(
     val angle: AngleMode = AngleMode.RAD,
     /** Screen length of an x unit divided by that of a y unit; 1 is even, null stretches to fill. */
     val ratio: Double? = 1.0,
+    /** Values of the letters A–F and M set with the sliders under the plot. */
+    val sliders: Map<Char, Double> = emptyMap(),
     /** False until the settings page of a new tab has been confirmed. */
     val configured: Boolean = false,
 )
@@ -87,6 +89,7 @@ object GraphCodec {
                 t.view.xMin, t.view.xMax, t.view.yMin, t.view.yMax,
                 t.xStep ?: "", t.yStep ?: "", t.thetaFrom, t.thetaTo, t.configured,
                 NotebookCodec.encode(t.functions), t.angle.name, t.ratio ?: STRETCH,
+                t.sliders.entries.joinToString(";") { "${it.key}=${it.value}" },
             ).joinToString("$FIELD")
         })
         .joinToString("$TAB")
@@ -96,8 +99,8 @@ object GraphCodec {
         val parts = text.split(TAB)
         val tabs = parts.drop(1).mapNotNull { row ->
             val f = row.split(FIELD)
-            // Tabs saved before angle units and axis ratios existed have 17 fields.
-            if (f.size != 17 && f.size != 19) return@mapNotNull null
+            // Older versions saved 17 fields, then 19 with angle and ratio; sliders make 20.
+            if (f.size != 17 && f.size != 19 && f.size != 20) return@mapNotNull null
             fun number(i: Int) = f[i].toDoubleOrNull()?.takeIf { it.isFinite() }
             fun range(i: Int): Viewport? {
                 val v = Viewport(number(i) ?: return null, number(i + 1) ?: return null,
@@ -117,6 +120,11 @@ object GraphCodec {
                 thetaTo = number(14) ?: (2 * Math.PI),
                 configured = f[15] == "true",
                 functions = NotebookCodec.decode(f[16]),
+                sliders = f.getOrNull(19).orEmpty().split(';').mapNotNull {
+                    val name = it.substringBefore('=').singleOrNull()
+                    val value = it.substringAfter('=', "").toDoubleOrNull()
+                    if (name == null || value == null) null else name to value
+                }.toMap(),
                 angle = AngleMode.entries.firstOrNull { it.name == f.getOrNull(17) } ?: AngleMode.RAD,
                 ratio = if (f.getOrNull(18) == STRETCH) null else f.getOrNull(18)?.toDoubleOrNull()?.takeIf { it > 0 } ?: 1.0,
             )

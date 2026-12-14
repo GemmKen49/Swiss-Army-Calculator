@@ -121,13 +121,13 @@ class NotebookTest {
         var state = press("4", "2", "=")
         val asked = logic.press(state.copy(shift = true), key("RCL")).prompt as Prompt.Store
         assertEquals(42.0, asked.value, 0.0)
-        state = logic.store(state, 'A', asked.value)
+        state = logic.store(state, "A", asked.value)
         state = press("AC", "AC", "A:A", "×", "2", "=", from = state)
         assertEquals("84", result(state))
         state = press("M+", "M+", "S:M+", from = state)
         assertEquals(84.0, state.variables.getValue('M'), 0.0)
         assertTrue(logic.press(state, key("RCL")).prompt is Prompt.Recall)
-        assertEquals("126", result(logic.evaluate(logic.recall(press("+", from = state), 'A').state).state))
+        assertEquals("126", result(logic.evaluate(logic.recall(press("+", from = state), "A").state).state))
     }
 
     @Test fun solveAndCalc() {

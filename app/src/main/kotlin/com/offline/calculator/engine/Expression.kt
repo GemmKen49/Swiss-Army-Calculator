@@ -19,6 +19,8 @@ data class EvalContext(
     val ans: Double? = null,
     /** Stored memories A–F, X, Y and M. An unset memory reads as 0. */
     val variables: Map<Char, Double> = emptyMap(),
+    /** Memories stored under a name the user typed. */
+    val named: Map<String, Double> = emptyMap(),
     /** Values a function wants stored afterwards (Pol and Rec write X and Y). */
     val outputs: MutableMap<Char, Double> = mutableMapOf(),
     val random: Random = Random.Default,
@@ -86,6 +88,7 @@ object ExpressionParser {
         data class Word(val name: String) : Token
         data class Symbol(val char: Char) : Token
         data class Variable(val name: Char) : Token
+        data class Named(val name: String) : Token
     }
 
     private class Node(val isPercent: Boolean = false, val eval: (EvalContext) -> Double) {
@@ -145,6 +148,13 @@ object ExpressionParser {
                         }
                     }
                     tokens += Token.Number(value)
+                }
+                // «name» is a memory the user named; RCL writes it this way so it never clashes with a function.
+                c == '«' -> {
+                    val end = source.indexOf('»', i)
+                    if (end < 0) throw CalcException("Unexpected \"$c\"")
+                    tokens += Token.Named(source.substring(i + 1, end))
+                    i = end + 1
                 }
                 c == 'π' -> { tokens += Token.Word("pi"); i++ }
                 c.isLetter() -> {
@@ -237,7 +247,7 @@ object ExpressionParser {
         private fun startsImplicitFactor(): Boolean = when (val token = peek()) {
             is Token.Number -> false
             is Token.Word -> token.name !in setOf("mod", "ncr", "npr")
-            is Token.Variable -> true
+            is Token.Variable, is Token.Named -> true
             is Token.Symbol -> token.char == '(' || token.char == '√'
             null -> false
         }
@@ -296,6 +306,9 @@ object ExpressionParser {
                 }
                 is Token.Word -> word(token.name)
                 is Token.Variable -> variable(token.name)
+                is Token.Named -> Node { context ->
+                    context.named[token.name] ?: throw CalcException("Nothing is stored as ${token.name}")
+                }
             }
         }
 

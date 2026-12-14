@@ -36,10 +36,28 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.offline.calculator.calc.Cmd
+import com.offline.calculator.calc.SciKey
 import com.offline.calculator.data.Settings
 import com.offline.calculator.engine.InputEditor
 import com.offline.calculator.ui.theme.Style
 import kotlinx.coroutines.awaitCancellation
+
+/** What a number pad key does in a plain text box, or null if it does nothing there. */
+fun applyNumberKey(value: TextFieldValue, key: SciKey): TextFieldValue? {
+    val action = when (val command = key.primary) {
+        is Cmd.Type -> KeyAction.Insert(command.token.code)
+        Cmd.TenPower -> {
+            val before = value.text.getOrNull(value.selection.start - 1)
+            val joins = before != null && (before.isDigit() || before == '.' || before == ')')
+            KeyAction.Insert(if (joins) "×10^" else "10^")
+        }
+        Cmd.Delete -> KeyAction.Backspace
+        Cmd.Clear -> KeyAction.Clear
+        else -> return null
+    }
+    return applyKey(value, action)
+}
 
 fun applyKey(value: TextFieldValue, action: KeyAction): TextFieldValue {
     val current = InputEditor.Edit(value.text, value.selection.start, value.selection.end)

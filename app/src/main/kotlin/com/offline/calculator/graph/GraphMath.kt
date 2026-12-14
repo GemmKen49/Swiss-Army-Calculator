@@ -135,6 +135,40 @@ object GraphMath {
         return found.sorted()
     }
 
+    /** Turning points: (x, value) of local minima when [maximum] is false, else maxima. */
+    fun extrema(xMin: Double, xMax: Double, maximum: Boolean, samples: Int = SAMPLES, f: (Double) -> Double): List<Point> {
+        val step = (xMax - xMin) / samples
+        val sign = if (maximum) -1.0 else 1.0
+        val found = mutableListOf<Point>()
+        var before = sign * f(xMin)
+        var here = sign * f(xMin + step)
+        for (i in 1 until samples) {
+            val next = sign * f(xMin + step * (i + 1))
+            if (before.isFinite() && here.isFinite() && next.isFinite() && here <= before && here <= next &&
+                (here < before || here < next)
+            ) {
+                var low = xMin + step * (i - 1)
+                var high = xMin + step * (i + 1)
+                repeat(100) {
+                    val m1 = low + (high - low) / 3
+                    val m2 = high - (high - low) / 3
+                    if (sign * f(m1) < sign * f(m2)) high = m2 else low = m1
+                }
+                var x = (low + high) / 2
+                if (abs(x) < step * 1e-4) x = 0.0
+                val value = f(x)
+                // A pole also turns around between samples; there the value runs away instead.
+                if (value.isFinite() && abs(sign * value - here) <= 1 + abs(here) && found.none { abs(it.x - x) < step * 2 }) {
+                    found += Point(x, value)
+                }
+                if (found.size >= 40) break
+            }
+            before = here
+            here = next
+        }
+        return found
+    }
+
     fun intersections(xMin: Double, xMax: Double, f: (Double) -> Double, g: (Double) -> Double): List<Point> =
         roots(xMin, xMax) { f(it) - g(it) }.map { Point(it, f(it)) }.filter { it.y.isFinite() }
 
