@@ -20,7 +20,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -32,29 +31,26 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.offline.calculator.AppViewModel
 import com.offline.calculator.calc.ScientificKeys
 import com.offline.calculator.data.Settings
-import com.offline.calculator.engine.AngleMode
 import com.offline.calculator.mathedit.Cursor
-import com.offline.calculator.ui.common.EditButtons
 import com.offline.calculator.ui.common.EditorPanel
 import com.offline.calculator.ui.common.KeyboardCapture
 import com.offline.calculator.ui.common.MathView
 import com.offline.calculator.ui.theme.Style
 
 @Composable
-fun CalculatorScreen(model: AppViewModel, settings: Settings) {
+fun CalculatorScreen(model: AppViewModel, settings: Settings, panelHeight: Dp) {
     var reopen by remember { mutableIntStateOf(0) }
     val showKeys = !settings.systemKeyboard
     val session = model.calculator
 
     BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 4.dp)) {
         val landscape = maxWidth > maxHeight && showKeys
-        // The keypad, including its control row, never takes more than half of the screen.
-        val keypadHeight = maxHeight * 0.5f
         val onTapDisplay = { reopen++; Unit }
         if (landscape) {
             Row(Modifier.fillMaxSize()) {
@@ -65,7 +61,7 @@ fun CalculatorScreen(model: AppViewModel, settings: Settings) {
             Column(Modifier.fillMaxSize()) {
                 Display(model, settings, onTapDisplay, Modifier.weight(1f).fillMaxWidth())
                 // The phone keyboard replaces the built-in keys while it is in use.
-                val panel = if (showKeys) Modifier.height(keypadHeight) else Modifier
+                val panel = if (showKeys) Modifier.height(panelHeight) else Modifier
                 EditorPanel(model, settings, session, ScientificKeys.numbers, panel.fillMaxWidth())
             }
         }
@@ -94,15 +90,13 @@ private fun Display(model: AppViewModel, settings: Settings, onTap: () -> Unit, 
 
     Column(modifier) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            EditButtons(model, settings, session)
             val status = listOfNotNull(
                 "S".takeIf { state.shift }, "hyp".takeIf { state.hyp },
                 "M".takeIf { (state.variables['M'] ?: 0.0) != 0.0 },
             ).joinToString("  ")
             Text(status, Modifier.weight(1f), color = colors.primary, style = MaterialTheme.typography.labelLarge)
-            TextButton(onClick = {
-                model.update { it.copy(angleMode = AngleMode.entries[(it.angleMode.ordinal + 1) % AngleMode.entries.size]) }
-            }) { Text(settings.angleMode.name) }
+            // Just an indicator; SHIFT Ans (DRG) changes it.
+            Text(settings.angleMode.name, color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
         }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val widthPx = with(LocalDensity.current) { maxWidth.toPx() }

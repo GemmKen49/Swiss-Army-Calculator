@@ -4,6 +4,8 @@ import android.app.Application
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.offline.calculator.calc.EditorSession
@@ -12,6 +14,8 @@ import com.offline.calculator.calc.Notebook
 import com.offline.calculator.calc.NotebookCodec
 import com.offline.calculator.calc.NotebookLogic
 import com.offline.calculator.calc.Prompt
+import com.offline.calculator.calc.UndoStack
+import com.offline.calculator.convert.ConverterUnits
 import com.offline.calculator.data.AppStore
 import com.offline.calculator.data.HistoryEntry
 import com.offline.calculator.data.Settings
@@ -44,6 +48,32 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         private set
     var question by mutableStateOf<Question?>(null)
         private set
+
+    var converterUnits by mutableStateOf(ConverterUnits())
+        private set
+    var converterField by mutableStateOf(TextFieldValue("1", TextRange(1)))
+        private set
+    private val converterUndo = UndoStack<Pair<ConverterUnits, String>>()
+    // Reading the converter values first makes the top bar redraw after every change.
+    val canUndoConverter get() = (converterUnits to converterField).let { converterUndo.canUndo }
+    val canRedoConverter get() = (converterUnits to converterField).let { converterUndo.canRedo }
+
+    fun convert(units: ConverterUnits = converterUnits, field: TextFieldValue = converterField) {
+        val before = converterUnits to converterField.text
+        if (before != units to field.text) converterUndo.remember(before)
+        converterUnits = units
+        converterField = field
+    }
+
+    fun undoConverter() = restore(converterUndo.undo(converterUnits to converterField.text))
+
+    fun redoConverter() = restore(converterUndo.redo(converterUnits to converterField.text))
+
+    private fun restore(saved: Pair<ConverterUnits, String>?) {
+        if (saved == null) return
+        converterUnits = saved.first
+        converterField = TextFieldValue(saved.second, TextRange(saved.second.length))
+    }
 
     val calculator = EditorSession(
         read = { notebook },
@@ -79,8 +109,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         EditorSession(
             read = { book.tabs.firstOrNull { it.id == id }?.functions ?: Notebook() },
             write = { next -> updateTab(id) { it.copy(functions = next) } },
-            // Graphs always use radians.
-            angle = { AngleMode.RAD },
+            angle = { book.tabs.firstOrNull { it.id == id }?.angle ?: AngleMode.RAD },
             graph = true,
         )
     }

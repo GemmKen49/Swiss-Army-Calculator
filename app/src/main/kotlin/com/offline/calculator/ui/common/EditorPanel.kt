@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,17 +27,8 @@ import com.offline.calculator.calc.ScientificKeys
 import com.offline.calculator.data.Settings
 import com.offline.calculator.ui.theme.Style
 
-/** Phone keyboard switch, undo and redo: top left of the calculator and graph editors. */
-@Composable
-fun EditButtons(model: AppViewModel, settings: Settings, session: EditorSession) {
-    // Reading the state here redraws the buttons after every edit.
-    val lines = session.state.lines
-    TextButton(onClick = { model.update { it.copy(systemKeyboard = !it.systemKeyboard) } }) {
-        Text(if (settings.systemKeyboard) "Keypad" else "⌨ Keyboard")
-    }
-    TextButton(onClick = session::undo, enabled = lines.isNotEmpty() && session.canUndo) { Text("↶", fontSize = 22.sp) }
-    TextButton(onClick = session::redo, enabled = lines.isNotEmpty() && session.canRedo) { Text("↷", fontSize = 22.sp) }
-}
+/** Height of the SHIFT / ALPHA row. Screens without it use keys of the same size by leaving it out. */
+val ToolbarHeight = 44.dp
 
 /** The control row and, unless the phone keyboard is in use, the keys or the ALPHA keyboard. */
 @Composable
@@ -98,7 +88,7 @@ private fun RowScope.PanelKey(
 @Composable
 private fun Toolbar(model: AppViewModel, settings: Settings, session: EditorSession) {
     val state = session.state
-    Row(Modifier.fillMaxWidth().height(44.dp).padding(vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    Row(Modifier.fillMaxWidth().height(ToolbarHeight).padding(vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         PanelKey(settings, "SHIFT", 1.4f, state.shift) { session.toggleShift() }
         PanelKey(settings, "ALPHA", 1.4f, state.alpha) { session.toggleAlpha() }
         PanelKey(settings, "◀") { session.left() }

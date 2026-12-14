@@ -33,7 +33,8 @@ Theme, colour, button shape, spacing and text size can also be changed in the ap
 ## Using the calculator
 - The keypad has two layouts: number pad and function keys. Switch with `ƒ(x)` / `123`.
 - Gold labels need SHIFT. ALPHA opens a QWERTY keyboard (memories A–F, X, Y, M, and `=`).
-- Top left: phone keyboard, undo, redo.
+- Top bar: phone keyboard, undo and redo (separate for each screen), History and Settings.
+- SHIFT Ans (DRG) switches DEG / RAD / GRA.
 - `⏎` adds a line. After `=`, the next key starts a new line; an operator starts it with `Ans`.
 - Tap an answer to cycle fraction, mixed number and decimal.
 - ∫, d/dx and Σ use `X`. Set the angle unit to RAD for calculus with trigonometry.
@@ -44,6 +45,8 @@ Theme, colour, button shape, spacing and text size can also be changed in the ap
 ## Graphs
 Each tab keeps its own name, type (standard or radial), ranges, grid steps and functions.
 A new tab opens on these settings; change them later under **Display**.
+The axis scale is even (1 : 1) by default; it can be a custom x : y ratio or stretched.
+The angle button on the plot switches that tab between DEG, RAD and GRA.
 
 ## Notes
 - Graphs always use radians; the DEG/RAD switch applies to the calculator.

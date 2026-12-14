@@ -43,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
@@ -51,9 +52,11 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.offline.calculator.AppViewModel
+import com.offline.calculator.R
 import com.offline.calculator.calc.Line
 import com.offline.calculator.calc.ScientificKeys
 import com.offline.calculator.data.Settings
@@ -68,11 +71,12 @@ import com.offline.calculator.graph.GraphTab
 import com.offline.calculator.graph.GraphType
 import com.offline.calculator.graph.Viewport
 import com.offline.calculator.graph.middleTruncate
+import com.offline.calculator.graph.visibleArea
 import com.offline.calculator.mathedit.Cursor
 import com.offline.calculator.mathedit.Linearizer
 import com.offline.calculator.ui.common.ChoiceRow
-import com.offline.calculator.ui.common.EditButtons
 import com.offline.calculator.ui.common.EditorPanel
+import com.offline.calculator.ui.common.IconKey
 import com.offline.calculator.ui.common.KeyboardCapture
 import com.offline.calculator.ui.common.MathView
 import com.offline.calculator.ui.theme.Style
@@ -93,20 +97,22 @@ private enum class GraphMode(val label: String) {
     PLOT("Plot"), EDIT("Functions"), POINTS("Roots & crossings"), TABLE("Table"), SETUP("Display")
 }
 
+private enum class AxisScale(val label: String) { EVEN("Even 1 : 1"), CUSTOM("Custom"), STRETCH("Stretch to fit") }
+
 private class Plot(val index: Int, val f: (Double) -> Double)
 
 private fun short(value: Double) = NumberFormat.format(value, 6)
 
 private fun colorOf(index: Int) = Style.graphColors[index % Style.graphColors.size]
 
-/** Turns a function line into f(x), or explains why it cannot be drawn. Graphs always use radians. */
-private fun compile(line: Line, memories: Map<Char, Double>): Pair<((Double) -> Double)?, String?> {
+/** Turns a function line into f(x), or explains why it cannot be drawn. */
+private fun compile(line: Line, memories: Map<Char, Double>, angle: AngleMode): Pair<((Double) -> Double)?, String?> {
     if (line.editor.isEmpty) return null to null
     return try {
         val code = Linearizer.code(line.editor.nodes)
         if ('=' in code) return null to "Leave out ="
         val expression = ExpressionParser.parse(code)
-        fun context(x: Double) = EvalContext(AngleMode.RAD, x = x, variables = memories, budget = Budget(5_000))
+        fun context(x: Double) = EvalContext(angle, x = x, variables = memories, budget = Budget(5_000))
         // Surfaces mistakes that are only found on evaluation.
         try {
             expression.eval(context(1.0))
@@ -127,7 +133,7 @@ private fun compile(line: Line, memories: Map<Char, Double>): Pair<((Double) -> 
 }
 
 @Composable
-fun GraphScreen(model: AppViewModel, settings: Settings) {
+fun GraphScreen(model: AppViewModel, settings: Settings, panelHeight: Dp) {
     val book = model.book
     val tab = book.tab
     var mode by rememberSaveable(tab.id) {
@@ -135,8 +141,8 @@ fun GraphScreen(model: AppViewModel, settings: Settings) {
     }
     val memories = model.notebook.variables
     val lines = tab.functions.lines
-    val plots = remember(lines.map { it.editor.nodes }, memories) {
-        lines.mapIndexedNotNull { i, line -> compile(line, memories).first?.let { Plot(i, it) } }
+    val plots = remember(lines.map { it.editor.nodes }, memories, tab.angle) {
+        lines.mapIndexedNotNull { i, line -> compile(line, memories, tab.angle).first?.let { Plot(i, it) } }
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -150,8 +156,8 @@ fun GraphScreen(model: AppViewModel, settings: Settings) {
             ChoiceRow(GraphMode.entries, mode, { it.label }, { mode = it }, Modifier.fillMaxWidth().padding(horizontal = 8.dp))
             val body = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp)
             when (mode) {
-                GraphMode.PLOT -> PlotView(model, tab, plots, body)
-                GraphMode.EDIT -> FunctionEditor(model, settings, tab, memories, body)
+                GraphMode.PLOT -> PlotView(model, settings, tab, plots, body)
+                GraphMode.EDIT -> FunctionEditor(model, settings, tab, memories, panelHeight, body)
                 GraphMode.POINTS -> PointList(tab, plots, body)
                 GraphMode.TABLE -> ValueTable(tab, plots, body)
                 GraphMode.SETUP -> Box(body) {
@@ -224,8 +230,17 @@ private fun SetupPage(tab: GraphTab, button: String, onDone: (GraphTab) -> Unit)
     var xStep by rememberSaveable(tab.id) { mutableStateOf(text(tab.xStep)) }
     var yStep by rememberSaveable(tab.id) { mutableStateOf(text(tab.yStep)) }
     var radius by rememberSaveable(tab.id) { mutableStateOf(text(tab.bounds.xMax)) }
-    var from by rememberSaveable(tab.id) { mutableStateOf(text(tab.thetaFrom)) }
-    var to by rememberSaveable(tab.id) { mutableStateOf(if (tab.thetaTo == 2 * PI) "2π" else text(tab.thetaTo)) }
+    // θ is stored in radians and shown in the tab's angle unit.
+    val unit = tab.angle.perRadian
+    var from by rememberSaveable(tab.id, tab.angle) { mutableStateOf(text(tab.thetaFrom * unit)) }
+    var to by rememberSaveable(tab.id, tab.angle) {
+        mutableStateOf(if (tab.angle == AngleMode.RAD && tab.thetaTo == 2 * PI) "2π" else text(tab.thetaTo * unit))
+    }
+    var scale by rememberSaveable(tab.id) {
+        mutableStateOf(when (tab.ratio) { null -> AxisScale.STRETCH; 1.0 -> AxisScale.EVEN; else -> AxisScale.CUSTOM })
+    }
+    var ratioX by rememberSaveable(tab.id) { mutableStateOf(text(tab.ratio ?: 1.0)) }
+    var ratioY by rememberSaveable(tab.id) { mutableStateOf("1") }
 
     // Fields accept expressions such as 2π.
     fun number(value: String) = runCatching { ExpressionParser.evaluate(value) }.getOrNull()
@@ -243,8 +258,11 @@ private fun SetupPage(tab: GraphTab, button: String, onDone: (GraphTab) -> Unit)
         if (a != null && b != null && c != null && d != null) Viewport(a, b, c, d) else null
     }
     val usable = bounds != null && bounds.width in 1e-6..1e7 && bounds.height in 1e-6..1e7
-    val thetaFrom = number(from)
-    val thetaTo = number(to)
+    val thetaFrom = number(from)?.let { it / unit }
+    val thetaTo = number(to)?.let { it / unit }
+    val across = number(ratioX)?.takeIf { it > 0 }
+    val up = number(ratioY)?.takeIf { it > 0 }
+    val custom = if (across != null && up != null) (across / up).takeIf { it in 0.001..1000.0 } else null
     val angles = !polar || (thetaFrom != null && thetaTo != null && thetaTo > thetaFrom && thetaTo - thetaFrom <= 200 * PI)
     val steps = !badStep(xStep) && (polar || !badStep(yStep))
 
@@ -298,8 +316,16 @@ private fun SetupPage(tab: GraphTab, button: String, onDone: (GraphTab) -> Unit)
                 Field("y grid step (auto)", yStep, badStep(yStep), Modifier.weight(1f)) { yStep = it }
             }
         }
+        Text("Axis scale (x : y)", style = MaterialTheme.typography.titleMedium)
+        ChoiceRow(AxisScale.entries, scale, { it.label }, { scale = it })
+        if (scale == AxisScale.CUSTOM) {
+            Row(horizontalArrangement = half) {
+                Field("x length", ratioX, custom == null, Modifier.weight(1f)) { ratioX = it }
+                Field("y length", ratioY, custom == null, Modifier.weight(1f)) { ratioY = it }
+            }
+        }
         Button(
-            enabled = usable && angles && steps && name.isNotBlank(),
+            enabled = usable && angles && steps && name.isNotBlank() && (scale != AxisScale.CUSTOM || custom != null),
             onClick = {
                 bounds?.let { range ->
                     onDone(
@@ -312,6 +338,11 @@ private fun SetupPage(tab: GraphTab, button: String, onDone: (GraphTab) -> Unit)
                             yStep = if (polar) null else step(yStep),
                             thetaFrom = thetaFrom ?: tab.thetaFrom,
                             thetaTo = thetaTo ?: tab.thetaTo,
+                            ratio = when (scale) {
+                                AxisScale.EVEN -> 1.0
+                                AxisScale.CUSTOM -> custom
+                                AxisScale.STRETCH -> null
+                            },
                             configured = true,
                         ),
                     )
@@ -322,22 +353,11 @@ private fun SetupPage(tab: GraphTab, button: String, onDone: (GraphTab) -> Unit)
     }
 }
 
-/** Radial plots keep circles round: the shorter side shows the chosen range. */
-private fun visible(tab: GraphTab, view: Viewport, width: Float, height: Float): Viewport {
-    if (tab.type != GraphType.POLAR || width <= 0f || height <= 0f) return view
-    return if (height >= width) {
-        val half = view.width * height / width / 2
-        val middle = (view.yMin + view.yMax) / 2
-        view.copy(yMin = middle - half, yMax = middle + half)
-    } else {
-        val half = view.height * width / height / 2
-        val middle = (view.xMin + view.xMax) / 2
-        view.copy(xMin = middle - half, xMax = middle + half)
-    }
-}
+private fun area(tab: GraphTab, view: Viewport, width: Float, height: Float) =
+    visibleArea(view, tab.ratio, width.toDouble(), height.toDouble())
 
 @Composable
-private fun PlotView(model: AppViewModel, tab: GraphTab, plots: List<Plot>, modifier: Modifier) {
+private fun PlotView(model: AppViewModel, settings: Settings, tab: GraphTab, plots: List<Plot>, modifier: Modifier) {
     var trace by remember(tab.id) { mutableStateOf<Double?>(null) }
     val measurer = rememberTextMeasurer()
     val colors = MaterialTheme.colorScheme
@@ -345,16 +365,19 @@ private fun PlotView(model: AppViewModel, tab: GraphTab, plots: List<Plot>, modi
     val view = tab.view
     val polar = tab.type == GraphType.POLAR
     val latest by rememberUpdatedState(tab)
+    // Radial plots sample θ in radians; functions expect the tab's unit.
+    val unit = tab.angle.perRadian
+    fun radial(plot: Plot): (Double) -> Double = { angle -> plot.f(angle * unit) }
 
     Column(modifier) {
+      Box(Modifier.weight(1f).fillMaxWidth()) {
         Canvas(
             Modifier
-                .weight(1f)
-                .fillMaxWidth()
+                .fillMaxSize()
                 .clipToBounds()
                 .pointerInput(tab.id) {
                     detectTapGestures { tap ->
-                        val area = visible(latest, latest.view, size.width.toFloat(), size.height.toFloat())
+                        val area = area(latest, latest.view, size.width.toFloat(), size.height.toFloat())
                         val x = area.xMin + area.width * tap.x / size.width
                         val y = area.yMax - area.height * tap.y / size.height
                         trace = if (latest.type == GraphType.POLAR) {
@@ -370,21 +393,21 @@ private fun PlotView(model: AppViewModel, tab: GraphTab, plots: List<Plot>, modi
                     detectTransformGestures { centroid, pan, zoom, _ ->
                         // Read from the model, which is up to date even between frames.
                         val current = model.book.tabs.firstOrNull { it.id == tab.id } ?: return@detectTransformGestures
-                        val area = visible(current, current.view, size.width.toFloat(), size.height.toFloat())
+                        val area = area(current, current.view, size.width.toFloat(), size.height.toFloat())
                         val dx = -pan.x.toDouble() * area.width / size.width
                         val dy = pan.y.toDouble() * area.height / size.height
                         val moved = Viewport(
                             current.view.xMin + dx, current.view.xMax + dx,
                             current.view.yMin + dy, current.view.yMax + dy,
                         )
-                        val shown = visible(current, moved, size.width.toFloat(), size.height.toFloat())
+                        val shown = area(current, moved, size.width.toFloat(), size.height.toFloat())
                         val focusX = shown.xMin + shown.width * centroid.x / size.width
                         val focusY = shown.yMax - shown.height * centroid.y / size.height
                         model.updateTab(tab.id) { it.copy(view = moved.zoom(zoom.toDouble(), focusX, focusY)) }
                     }
                 },
         ) {
-            val area = visible(tab, view, size.width, size.height)
+            val area = area(tab, view, size.width, size.height)
             fun px(x: Double) = ((x - area.xMin) / area.width * size.width).toFloat()
                 .coerceIn(-size.width, size.width * 2)
             fun py(y: Double) = ((area.yMax - y) / area.height * size.height).toFloat()
@@ -405,11 +428,14 @@ private fun PlotView(model: AppViewModel, tab: GraphTab, plots: List<Plot>, modi
                 val farthest = hypot(maxOf(abs(area.xMin), abs(area.xMax)), maxOf(abs(area.yMin), abs(area.yMax)))
                 val step = spacing(tab.xStep, farthest, 5)
                 val origin = Offset(px(0.0), py(0.0))
-                val scale = size.width / area.width
+                val perX = size.width / area.width
+                val perY = size.height / area.height
                 var ring = step
                 var count = 0
                 while (ring <= farthest && count++ < 100) {
-                    drawCircle(colors.outlineVariant, (ring * scale).toFloat(), origin, style = Stroke(1f))
+                    val wide = (ring * perX).toFloat()
+                    val tall = (ring * perY).toFloat()
+                    drawOval(colors.outlineVariant, Offset(origin.x - wide, origin.y - tall), Size(wide * 2, tall * 2), style = Stroke(1f))
                     label(ring, px(ring) + 2, py(0.0) + 2)
                     ring += step
                 }
@@ -425,7 +451,8 @@ private fun PlotView(model: AppViewModel, tab: GraphTab, plots: List<Plot>, modi
                     label(x, px(x) + 2, py(0.0) + 2)
                     x += xStep
                 }
-                val yStep = spacing(tab.yStep, area.height, 8)
+                // With a fixed ratio an automatic y step matches x, so the grid stays regular.
+                val yStep = if (tab.yStep == null && tab.ratio != null) xStep else spacing(tab.yStep, area.height, 8)
                 var y = ceil(area.yMin / yStep) * yStep
                 while (y <= area.yMax) {
                     drawLine(colors.outlineVariant, Offset(0f, py(y)), Offset(size.width, py(y)))
@@ -438,7 +465,7 @@ private fun PlotView(model: AppViewModel, tab: GraphTab, plots: List<Plot>, modi
 
             plots.forEach { plot ->
                 val path = Path()
-                val segments = if (polar) GraphMath.polar(tab.thetaFrom, tab.thetaTo, f = plot.f)
+                val segments = if (polar) GraphMath.polar(tab.thetaFrom, tab.thetaTo, f = radial(plot))
                 else GraphMath.segments(area, f = plot.f)
                 segments.forEach { segment ->
                     path.moveTo(px(segment.first().x), py(segment.first().y))
@@ -455,7 +482,7 @@ private fun PlotView(model: AppViewModel, tab: GraphTab, plots: List<Plot>, modi
                     drawLine(colors.primary, Offset(px(at), 0f), Offset(px(at), size.height), strokeWidth = 2f)
                 }
                 plots.forEach { plot ->
-                    val value = plot.f(at)
+                    val value = if (polar) radial(plot)(at) else plot.f(at)
                     if (value.isFinite()) {
                         val point = if (polar) Offset(px(value * cos(at)), py(value * sin(at))) else Offset(px(at), py(value))
                         drawCircle(colorOf(plot.index), 5.dp.toPx(), point)
@@ -463,28 +490,40 @@ private fun PlotView(model: AppViewModel, tab: GraphTab, plots: List<Plot>, modi
                 }
             }
         }
+        Column(Modifier.align(Alignment.BottomEnd).padding(8.dp), horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val centreX = (view.xMin + view.xMax) / 2
+            val centreY = (view.yMin + view.yMax) / 2
+            IconKey(R.drawable.ic_zoom_in, "Zoom in", settings) {
+                model.updateTab(tab.id) { it.copy(view = view.zoom(1.5, centreX, centreY)) }
+            }
+            IconKey(R.drawable.ic_zoom_out, "Zoom out", settings) {
+                model.updateTab(tab.id) { it.copy(view = view.zoom(1 / 1.5, centreX, centreY)) }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // DRG: degrees, radians, gradians.
+                IconKey(R.drawable.ic_angle, "Change angle unit", settings) {
+                    val next = AngleMode.entries[(tab.angle.ordinal + 1) % AngleMode.entries.size]
+                    model.updateTab(tab.id) { it.copy(angle = next) }
+                }
+                IconKey(R.drawable.ic_reset, "Reset view", settings) {
+                    model.updateTab(tab.id) { it.copy(view = it.bounds) }
+                    trace = null
+                }
+            }
+        }
+      }
         trace?.let { at ->
-            Text("${if (polar) "θ" else "x"} = ${short(at)}", style = MaterialTheme.typography.labelLarge)
+            Text("${if (polar) "θ" else "x"} = ${short(if (polar) at * unit else at)}", style = MaterialTheme.typography.labelLarge)
             plots.forEach { plot ->
-                val value = plot.f(at)
+                val value = if (polar) radial(plot)(at) else plot.f(at)
                 Text(
                     "${if (polar) "r" else "y"}${plot.index + 1} = ${if (value.isFinite()) short(value) else "undefined"}",
                     color = colorOf(plot.index),
                 )
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            val centreX = (view.xMin + view.xMax) / 2
-            val centreY = (view.yMin + view.yMax) / 2
-            TextButton(onClick = { model.updateTab(tab.id) { it.copy(view = view.zoom(1.5, centreX, centreY)) } }) {
-                Text("Zoom in")
-            }
-            TextButton(onClick = { model.updateTab(tab.id) { it.copy(view = view.zoom(1 / 1.5, centreX, centreY)) } }) {
-                Text("Zoom out")
-            }
-            TextButton(onClick = { model.updateTab(tab.id) { it.copy(view = it.bounds) }; trace = null }) { Text("Reset") }
-        }
-        Text("Tap to trace · drag to move · pinch to zoom · radians", style = MaterialTheme.typography.labelSmall)
+        Text("Tap to trace · drag to move · pinch to zoom · ${tab.angle.name}", style = MaterialTheme.typography.labelSmall)
     }
 }
 
@@ -507,6 +546,7 @@ private fun FunctionEditor(
     settings: Settings,
     tab: GraphTab,
     memories: Map<Char, Double>,
+    panelHeight: Dp,
     modifier: Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -515,14 +555,9 @@ private fun FunctionEditor(
     val polar = tab.type == GraphType.POLAR
     var reopen by remember { mutableIntStateOf(0) }
 
-    BoxWithConstraints(modifier) {
-        val keypadHeight = maxHeight * 0.55f
+    BoxWithConstraints(modifier.padding(bottom = 4.dp)) {
         val widthPx = with(LocalDensity.current) { (maxWidth - 120.dp).toPx() }
         Column(Modifier.fillMaxSize()) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                EditButtons(model, settings, session)
-                TextButton(onClick = session::newLine) { Text("+ Function") }
-            }
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
                 state.lines.forEachIndexed { index, line ->
                     val active = index == state.active
@@ -556,12 +591,13 @@ private fun FunctionEditor(
                         }
                         TextButton(onClick = { session.removeLine(index) }) { Text("✕") }
                     }
-                    compile(line, memories).second?.let {
+                    compile(line, memories, tab.angle).second?.let {
                         Text(it, color = colors.error, style = MaterialTheme.typography.labelMedium)
                     }
                 }
+                TextButton(onClick = session::newLine, modifier = Modifier.fillMaxWidth()) { Text("+ Function") }
             }
-            val panel = if (settings.systemKeyboard) Modifier else Modifier.height(keypadHeight)
+            val panel = if (settings.systemKeyboard) Modifier else Modifier.height(panelHeight)
             EditorPanel(model, settings, session, if (polar) ScientificKeys.polar else ScientificKeys.graph, panel.fillMaxWidth())
         }
         if (settings.systemKeyboard) KeyboardCapture(reopen, session::type, session::backspace)
@@ -573,21 +609,24 @@ private fun PointList(tab: GraphTab, plots: List<Plot>, modifier: Modifier) {
     val polar = tab.type == GraphType.POLAR
     val from = if (polar) tab.thetaFrom else tab.view.xMin
     val to = if (polar) tab.thetaTo else tab.view.xMax
-    val lines by produceState<List<String>?>(null, plots, from, to) {
+    // Radial searches run in radians and are reported in the tab's unit.
+    val unit = if (polar) tab.angle.perRadian else 1.0
+    val lines by produceState<List<String>?>(null, plots, from, to, unit) {
         value = null
         value = withContext(Dispatchers.Default) {
             val y = if (polar) "r" else "y"
+            fun search(plot: Plot): (Double) -> Double = { value -> plot.f(value * unit) }
             buildList {
                 plots.forEach { plot ->
-                    val roots = GraphMath.roots(from, to, f = plot.f)
-                    add("$y${plot.index + 1} = 0 at: " + if (roots.isEmpty()) "none" else roots.joinToString { short(it) })
+                    val roots = GraphMath.roots(from, to, f = search(plot))
+                    add("$y${plot.index + 1} = 0 at: " + if (roots.isEmpty()) "none" else roots.joinToString { short(it * unit) })
                 }
                 for (i in plots.indices) {
                     for (j in i + 1 until plots.size) {
-                        val points = GraphMath.intersections(from, to, plots[i].f, plots[j].f)
+                        val points = GraphMath.intersections(from, to, search(plots[i]), search(plots[j]))
                         val name = "$y${plots[i].index + 1} and $y${plots[j].index + 1}"
                         add("$name meet at: " + if (points.isEmpty()) "none" else points.joinToString {
-                            if (polar) "(θ=${short(it.x)}, r=${short(it.y)})" else "(${short(it.x)}, ${short(it.y)})"
+                            if (polar) "(θ=${short(it.x * unit)}, r=${short(it.y)})" else "(${short(it.x)}, ${short(it.y)})"
                         })
                     }
                 }
@@ -597,7 +636,7 @@ private fun PointList(tab: GraphTab, plots: List<Plot>, modifier: Modifier) {
     LazyColumn(modifier) {
         item {
             Text(
-                if (polar) "Searching θ from ${short(from)} to ${short(to)}."
+                if (polar) "Searching θ from ${short(from * unit)} to ${short(to * unit)}."
                 else "Searching x from ${short(from)} to ${short(to)}. Move or zoom the plot to change the range.",
                 style = MaterialTheme.typography.labelMedium,
             )
@@ -611,7 +650,8 @@ private fun ValueTable(tab: GraphTab, plots: List<Plot>, modifier: Modifier) {
     var selected by rememberSaveable(tab.id) { mutableIntStateOf(0) }
     val polar = tab.type == GraphType.POLAR
     var startText by rememberSaveable(tab.id) { mutableStateOf(if (polar) "0" else "-5") }
-    var stepText by rememberSaveable(tab.id) { mutableStateOf(if (polar) "π÷6" else "1") }
+    val polarStep = when (tab.angle) { AngleMode.DEG -> "30"; AngleMode.RAD -> "π÷6"; AngleMode.GRA -> "50" }
+    var stepText by rememberSaveable(tab.id, tab.angle) { mutableStateOf(if (polar) polarStep else "1") }
     var count by rememberSaveable(tab.id) { mutableIntStateOf(21) }
     val plot = plots.firstOrNull { it.index == selected } ?: plots.firstOrNull()
     if (plot == null) {

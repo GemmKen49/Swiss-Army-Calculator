@@ -12,6 +12,7 @@ import com.offline.calculator.graph.GraphMath
 import com.offline.calculator.graph.GraphType
 import com.offline.calculator.graph.Viewport
 import com.offline.calculator.graph.middleTruncate
+import com.offline.calculator.graph.visibleArea
 import com.offline.calculator.mathedit.Editor
 import com.offline.calculator.mathedit.Linearizer
 import com.offline.calculator.mathedit.MathText
@@ -100,6 +101,27 @@ class SessionTest {
         assertEquals(1, book.close(3).active)
         assertEquals(1, GraphBook().close(1).tabs.size)
         assertNull(GraphCodec.decode(""))
+    }
+
+    @Test fun axisRatio() {
+        val view = Viewport(-10.0, 10.0, -10.0, 10.0)
+        val tall = visibleArea(view, 1.0, 400.0, 800.0)
+        assertEquals(20.0, tall.width, 1e-9)
+        assertEquals(40.0, tall.height, 1e-9)
+        val double = visibleArea(view, 2.0, 400.0, 400.0)
+        assertEquals(20.0, double.width, 1e-9)
+        assertEquals(40.0, double.height, 1e-9)
+        assertEquals(view, visibleArea(view, null, 400.0, 800.0))
+    }
+
+    @Test fun angleAndRatioAreSaved() {
+        val book = GraphBook().update(1) { it.copy(angle = AngleMode.DEG, ratio = null) }
+        assertEquals(book, GraphCodec.decode(GraphCodec.encode(book)))
+        // A tab saved by the previous version still opens.
+        val old = GraphCodec.encode(book).split('\u0012').dropLast(2).joinToString("\u0012")
+        val opened = GraphCodec.decode(old)!!.tab
+        assertEquals(AngleMode.RAD, opened.angle)
+        assertEquals(1.0, opened.ratio!!, 0.0)
     }
 
     @Test fun names() {

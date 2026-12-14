@@ -30,6 +30,13 @@ object Style {
         KeyShape.SQUARE -> RoundedCornerShape(4.dp)
     }
 
+    /** Outline of the small icon buttons; percentages so each shape stays recognisable when small. */
+    fun iconShape(shape: KeyShape): Shape = when (shape) {
+        KeyShape.CIRCLE -> CircleShape
+        KeyShape.ROUNDED -> RoundedCornerShape(percent = 30)
+        KeyShape.SQUARE -> RoundedCornerShape(percent = 10)
+    }
+
     val graphColors = listOf(
         Color(0xFF2979FF), Color(0xFFE53935), Color(0xFF43A047),
         Color(0xFFFB8C00), Color(0xFF8E24AA), Color(0xFF00ACC1),

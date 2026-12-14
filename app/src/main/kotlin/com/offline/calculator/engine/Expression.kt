@@ -5,7 +5,10 @@ import java.math.MathContext
 import kotlin.math.*
 import kotlin.random.Random
 
-enum class AngleMode { DEG, RAD, GRA }
+enum class AngleMode(
+    /** How many of this unit make one radian. */
+    val perRadian: Double,
+) { DEG(180.0 / Math.PI), RAD(1.0), GRA(200.0 / Math.PI) }
 
 class CalcException(message: String) : Exception(message)
 

@@ -84,6 +84,8 @@ fun ExpressionField(
             value = value,
             onValueChange = onValueChange,
             modifier = modifier.focusRequester(focus),
+            // One line that scrolls sideways and follows the cursor.
+            singleLine = true,
             textStyle = textStyle.copy(color = MaterialTheme.colorScheme.onSurface, textAlign = textAlign),
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
             keyboardOptions = KeyboardOptions(

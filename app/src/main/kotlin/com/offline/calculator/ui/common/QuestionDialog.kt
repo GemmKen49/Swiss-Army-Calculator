@@ -24,6 +24,7 @@ import com.offline.calculator.Question
 import com.offline.calculator.calc.MenuKind
 import com.offline.calculator.calc.Prompt
 import com.offline.calculator.calc.ScientificKeys
+import com.offline.calculator.engine.AngleMode
 import com.offline.calculator.engine.ExpressionParser
 import com.offline.calculator.engine.NumberFormat
 
@@ -40,8 +41,22 @@ fun QuestionDialog(model: AppViewModel, question: Question) {
                 MenuKind.CONVERSIONS -> "Unit conversion" to ScientificKeys.conversions.map { (name, command) ->
                     name to { model.ask(session.run(command), session) }
                 }
-                MenuKind.ANGLES -> "Angle unit of a value" to ScientificKeys.angles.map { (name, command) ->
-                    name to { model.ask(session.run(command), session) }
+                MenuKind.ANGLES -> {
+                    // DRG switches the angle mode, or marks the unit of a single value.
+                    val graph = session !== model.calculator
+                    val tab = model.book.tab
+                    val current = if (graph) tab.angle else model.settings.value.angleMode
+                    val modes: List<Pair<String, () -> Unit>> = AngleMode.entries.map { mode ->
+                        val mark = if (mode == current) "  ✓" else ""
+                        "Switch to ${mode.name}$mark" to {
+                            if (graph) model.updateTab(tab.id) { it.copy(angle = mode) }
+                            else model.update { it.copy(angleMode = mode) }
+                        }
+                    }
+                    val values: List<Pair<String, () -> Unit>> = ScientificKeys.angles.map { (name, command) ->
+                        name to { model.ask(session.run(command), session) }
+                    }
+                    "Angle" to modes + values
                 }
                 MenuKind.CLEAR -> "Clear" to listOf<Pair<String, () -> Unit>>(
                     "All lines" to { session.clearLines() },

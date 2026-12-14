@@ -8,6 +8,7 @@ app/src/main/kotlin/com/offline/calculator/MainActivity.kt
 app/src/main/kotlin/com/offline/calculator/calc/EditorSession.kt
 app/src/main/kotlin/com/offline/calculator/calc/Notebook.kt
 app/src/main/kotlin/com/offline/calculator/calc/ScientificKeys.kt
+app/src/main/kotlin/com/offline/calculator/convert/ConverterState.kt
 app/src/main/kotlin/com/offline/calculator/convert/Units.kt
 app/src/main/kotlin/com/offline/calculator/data/AppStore.kt
 app/src/main/kotlin/com/offline/calculator/data/HistoryCodec.kt
@@ -24,6 +25,7 @@ app/src/main/kotlin/com/offline/calculator/mathedit/MathModel.kt
 app/src/main/kotlin/com/offline/calculator/ui/CalculatorApp.kt
 app/src/main/kotlin/com/offline/calculator/ui/common/Components.kt
 app/src/main/kotlin/com/offline/calculator/ui/common/EditorPanel.kt
+app/src/main/kotlin/com/offline/calculator/ui/common/IconKey.kt
 app/src/main/kotlin/com/offline/calculator/ui/common/KeyLayouts.kt
 app/src/main/kotlin/com/offline/calculator/ui/common/KeyboardCapture.kt
 app/src/main/kotlin/com/offline/calculator/ui/common/MathView.kt
@@ -36,7 +38,18 @@ app/src/main/kotlin/com/offline/calculator/ui/screens/HistoryScreen.kt
 app/src/main/kotlin/com/offline/calculator/ui/screens/SettingsScreen.kt
 app/src/main/kotlin/com/offline/calculator/ui/theme/Style.kt
 app/src/main/kotlin/com/offline/calculator/ui/theme/Theme.kt
+app/src/main/res/drawable/ic_angle.xml
+app/src/main/res/drawable/ic_back.xml
+app/src/main/res/drawable/ic_history.xml
+app/src/main/res/drawable/ic_keyboard.xml
 app/src/main/res/drawable/ic_launcher_foreground.xml
+app/src/main/res/drawable/ic_redo.xml
+app/src/main/res/drawable/ic_reset.xml
+app/src/main/res/drawable/ic_settings.xml
+app/src/main/res/drawable/ic_swap.xml
+app/src/main/res/drawable/ic_undo.xml
+app/src/main/res/drawable/ic_zoom_in.xml
+app/src/main/res/drawable/ic_zoom_out.xml
 app/src/main/res/mipmap-anydpi/ic_launcher.xml
 app/src/main/res/values-night/themes.xml
 app/src/main/res/values/colors.xml

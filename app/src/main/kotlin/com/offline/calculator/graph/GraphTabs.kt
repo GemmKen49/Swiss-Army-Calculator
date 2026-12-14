@@ -2,6 +2,7 @@ package com.offline.calculator.graph
 
 import com.offline.calculator.calc.Notebook
 import com.offline.calculator.calc.NotebookCodec
+import com.offline.calculator.engine.AngleMode
 
 enum class GraphType(val label: String) { CARTESIAN("Standard  y = f(x)"), POLAR("Radial  r = f(θ)") }
 
@@ -21,9 +22,27 @@ data class GraphTab(
     val view: Viewport = bounds,
     /** Each line is one function. */
     val functions: Notebook = Notebook(),
+    /** Unit used by trig functions, and by θ in radial plots. */
+    val angle: AngleMode = AngleMode.RAD,
+    /** Screen length of an x unit divided by that of a y unit; 1 is even, null stretches to fill. */
+    val ratio: Double? = 1.0,
     /** False until the settings page of a new tab has been confirmed. */
     val configured: Boolean = false,
 )
+
+/**
+ * The area actually drawn: at least the whole of [view], widened in one direction so that
+ * x and y units keep the chosen [ratio] on a screen of this size.
+ */
+fun visibleArea(view: Viewport, ratio: Double?, width: Double, height: Double): Viewport {
+    if (ratio == null || width <= 0 || height <= 0) return view
+    val perY = minOf(width / view.width / ratio, height / view.height)
+    val halfWidth = width / (perY * ratio) / 2
+    val halfHeight = height / perY / 2
+    val x = (view.xMin + view.xMax) / 2
+    val y = (view.yMin + view.yMax) / 2
+    return Viewport(x - halfWidth, x + halfWidth, y - halfHeight, y + halfHeight)
+}
 
 data class GraphBook(val tabs: List<GraphTab> = listOf(GraphTab(1, "Graph 1")), val active: Int = 0) {
     val tab get() = tabs[active.coerceIn(0, tabs.lastIndex)]
@@ -58,6 +77,7 @@ fun middleTruncate(text: String, max: Int = 10): String {
 object GraphCodec {
     private const val TAB = '\u0011'
     private const val FIELD = '\u0012'
+    private const val STRETCH = "stretch"
 
     fun encode(book: GraphBook): String = listOf(book.active.toString())
         .plus(book.tabs.map { t ->
@@ -66,7 +86,7 @@ object GraphCodec {
                 t.bounds.xMin, t.bounds.xMax, t.bounds.yMin, t.bounds.yMax,
                 t.view.xMin, t.view.xMax, t.view.yMin, t.view.yMax,
                 t.xStep ?: "", t.yStep ?: "", t.thetaFrom, t.thetaTo, t.configured,
-                NotebookCodec.encode(t.functions),
+                NotebookCodec.encode(t.functions), t.angle.name, t.ratio ?: STRETCH,
             ).joinToString("$FIELD")
         })
         .joinToString("$TAB")
@@ -76,7 +96,8 @@ object GraphCodec {
         val parts = text.split(TAB)
         val tabs = parts.drop(1).mapNotNull { row ->
             val f = row.split(FIELD)
-            if (f.size != 17) return@mapNotNull null
+            // Tabs saved before angle units and axis ratios existed have 17 fields.
+            if (f.size != 17 && f.size != 19) return@mapNotNull null
             fun number(i: Int) = f[i].toDoubleOrNull()?.takeIf { it.isFinite() }
             fun range(i: Int): Viewport? {
                 val v = Viewport(number(i) ?: return null, number(i + 1) ?: return null,
@@ -96,6 +117,8 @@ object GraphCodec {
                 thetaTo = number(14) ?: (2 * Math.PI),
                 configured = f[15] == "true",
                 functions = NotebookCodec.decode(f[16]),
+                angle = AngleMode.entries.firstOrNull { it.name == f.getOrNull(17) } ?: AngleMode.RAD,
+                ratio = if (f.getOrNull(18) == STRETCH) null else f.getOrNull(18)?.toDoubleOrNull()?.takeIf { it > 0 } ?: 1.0,
             )
         }
         if (tabs.isEmpty()) return null
