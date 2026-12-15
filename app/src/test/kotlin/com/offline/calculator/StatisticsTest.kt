@@ -11,6 +11,8 @@ import com.offline.calculator.graph.Transform
 import com.offline.calculator.graph.TransformKind
 import com.offline.calculator.graph.Transforms
 import com.offline.calculator.graph.Viewport
+import com.offline.calculator.graph.lastCharacter
+import com.offline.calculator.graph.pointNames
 import com.offline.calculator.graph.snap
 import com.offline.calculator.mathedit.Editor
 import com.offline.calculator.mathedit.MathCodec
@@ -74,10 +76,28 @@ class StatisticsTest {
         assertEquals(1.234, snap(1.234, null), 0.0)
     }
 
+    @Test fun tabsAreNamedAfterWhatIsFree() {
+        var book = GraphBook()
+        assertEquals(listOf("Graph 1", "Graph 2"), book.add().tabs.map { it.name })
+        // Closing the first tab frees "Graph 1" for the next one.
+        book = book.add().close(1).add()
+        assertEquals(listOf("Graph 2", "Graph 1"), book.tabs.map { it.name })
+        assertEquals("Graph 3", book.add().tabs.last().name)
+        assertEquals("Graph 1", GraphBook().close(1).tabs.single().name)
+    }
+
+    @Test fun pointNamesAndLabels() {
+        val points = listOf(GraphPoint(0.0, 0.0), GraphPoint(1.0, 1.0, "A"), GraphPoint(2.0, 2.0), GraphPoint(3.0, 3.0, "Q"))
+        // The automatic names skip the letters taken by labels.
+        assertEquals(listOf("B", "A", "C", "Q"), pointNames(points))
+        assertEquals("😀", lastCharacter("ab😀"))
+        assertEquals("", lastCharacter(""))
+    }
+
     @Test fun graphIsSaved() {
         val book = GraphBook().update(1) {
             it.copy(
-                points = listOf(GraphPoint(1.5, -2.0)),
+                points = listOf(GraphPoint(1.5, -2.0, "P"), GraphPoint(0.0, 0.0)),
                 transforms = listOf(Transform(TRANSFORM_POINTS, TransformKind.MOVE_BY, 1.0, 2.0)),
                 tables = listOf(TableKind.POINTS, TableKind.CHECK),
                 traceStep = 0.5,

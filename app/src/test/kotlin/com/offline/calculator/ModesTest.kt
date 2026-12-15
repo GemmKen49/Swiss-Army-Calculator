@@ -118,6 +118,35 @@ class ModesTest {
         assertEquals("1", form.copy(unknowns = 3).text(1))
     }
 
+    @Test fun manyUnknowns() {
+        // x_i = i, with every equation x_i + (sum of the others) = 21 and a different weight each time.
+        val n = 6
+        var form = SolverForm(SolverKind.SIMULTANEOUS, unknowns = n)
+        for (row in 0 until n) {
+            var total = 0
+            for (col in 0 until n) {
+                val coefficient = if (row == col) 2 else 1
+                total += coefficient * (col + 1)
+                form = form.with(row * (n + 1) + col, "$coefficient")
+            }
+            form = form.with(row * (n + 1) + n, "$total")
+        }
+        assertEquals(listOf("x = 1", "y = 2", "z = 3", "w = 4", "u = 5", "v = 6"), form.solve())
+        assertEquals(listOf("x = 2", "y = 1"), SolverForm(SolverKind.SIMULTANEOUS).with(0, "1").with(1, "1").with(2, "3")
+            .with(3, "1").with(4, "-1").with(5, "1").solve())
+    }
+
+    @Test fun highDegrees() {
+        val roots = (1..10).toList()
+        // Coefficients of (x-1)(x-2)…(x-10), highest power first.
+        var c = listOf(1L)
+        for (r in roots) c = (c + 0L).zip(listOf(0L) + c.map { it * -r }) { a, b -> a + b }
+        var form = SolverForm(SolverKind.POLYNOMIAL, degree = 10)
+        c.forEachIndexed { i, v -> form = form.with(i, "$v") }
+        val found = form.solve().map { it.substringAfter("= ").substringBefore(" ").toDouble() }.sorted()
+        found.forEachIndexed { i, v -> assertEquals(roots[i].toDouble(), v, 1e-4) }
+    }
+
     @Test fun numberBases() {
         fun value(text: String, base: Int) = Bases.evaluate(text, base)
         assertEquals("FF", Bases.format(value("255", 10), 16))

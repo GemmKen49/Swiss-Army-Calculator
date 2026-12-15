@@ -7,10 +7,26 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** A point the user typed in. Points are named A, B, C … in the order they are listed. */
-data class GraphPoint(val x: Double, val y: Double)
+/** A point the user typed in. An empty [label] means it is named A, B, C … by its place in the list. */
+data class GraphPoint(val x: Double, val y: Double, val label: String = "")
 
-fun pointName(index: Int): String = if (index < 26) "${'A' + index}" else "P${index + 1}"
+/** The names shown for [points]: their own labels, and for the rest the first letters nobody uses. */
+fun pointNames(points: List<GraphPoint>): List<String> {
+    val taken = points.map { it.label }.filter { it.isNotEmpty() }.toSet()
+    var next = 0
+    fun automatic(): String {
+        while (true) {
+            val name = if (next < 26) "${'A' + next}" else "P${next + 1}"
+            next++
+            if (name !in taken) return name
+        }
+    }
+    return points.map { it.label.ifEmpty { automatic() } }
+}
+
+/** The last character typed, as a whole character even when it takes two code units. */
+fun lastCharacter(text: String): String =
+    if (text.isEmpty()) "" else text.substring(text.offsetByCodePoints(text.length, -1))
 
 enum class TransformKind(val label: String, val fields: List<String>) {
     MOVE_BY("Move by", listOf("Right by", "Up by")),

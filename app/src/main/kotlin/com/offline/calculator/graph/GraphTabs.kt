@@ -102,12 +102,18 @@ fun visibleArea(view: Viewport, ratio: Double?, width: Double, height: Double): 
     return Viewport(x - halfWidth, x + halfWidth, y - halfHeight, y + halfHeight)
 }
 
+/** "Graph 1", "Graph 2" … whichever is the first not used by a tab. */
+private fun freeName(tabs: List<GraphTab>): String {
+    val used = tabs.map { it.name }.toSet()
+    return generateSequence(1) { it + 1 }.map { "Graph $it" }.first { it !in used }
+}
+
 data class GraphBook(val tabs: List<GraphTab> = listOf(GraphTab(1, "Graph 1")), val active: Int = 0) {
     val tab get() = tabs[active.coerceIn(0, tabs.lastIndex)]
 
     fun add(): GraphBook {
         val id = (tabs.maxOfOrNull { it.id } ?: 0) + 1
-        return GraphBook(tabs + GraphTab(id, "Graph $id"), tabs.size)
+        return GraphBook(tabs + GraphTab(id, freeName(tabs)), tabs.size)
     }
 
     /** Closing the last tab leaves a new, empty one. */
@@ -115,7 +121,7 @@ data class GraphBook(val tabs: List<GraphTab> = listOf(GraphTab(1, "Graph 1")), 
         val index = tabs.indexOfFirst { it.id == id }
         if (index < 0) return this
         val rest = tabs.filterNot { it.id == id }
-        if (rest.isEmpty()) return GraphBook(listOf(GraphTab(id + 1, "Graph ${id + 1}")))
+        if (rest.isEmpty()) return GraphBook(listOf(GraphTab(id + 1, freeName(rest))))
         val next = if (index < active) active - 1 else active
         return GraphBook(rest, next.coerceIn(0, rest.lastIndex))
     }
@@ -150,7 +156,7 @@ object GraphCodec {
                 t.sliders.joinToString("$SLIDER") {
                     listOf(it.name, it.min, it.max, it.step, it.value).joinToString("$PART")
                 },
-                t.points.joinToString("$SLIDER") { "${it.x}$PART${it.y}" },
+                t.points.joinToString("$SLIDER") { "${it.x}$PART${it.y}$PART${it.label}" },
                 t.transforms.joinToString("$SLIDER") {
                     listOf(it.target, it.kind.name, it.a, it.b, it.c).joinToString("$PART")
                 },
@@ -196,8 +202,12 @@ object GraphCodec {
                 },
                 points = f.getOrNull(20).orEmpty().split(SLIDER).mapNotNull { text ->
                     val part = text.split(PART)
-                    if (part.size != 2) return@mapNotNull null
-                    GraphPoint(part[0].toDoubleOrNull() ?: return@mapNotNull null, part[1].toDoubleOrNull() ?: return@mapNotNull null)
+                    if (part.size != 2 && part.size != 3) return@mapNotNull null
+                    GraphPoint(
+                        part[0].toDoubleOrNull() ?: return@mapNotNull null,
+                        part[1].toDoubleOrNull() ?: return@mapNotNull null,
+                        part.getOrElse(2) { "" },
+                    )
                 },
                 transforms = f.getOrNull(21).orEmpty().split(SLIDER).mapNotNull { text ->
                     val part = text.split(PART)

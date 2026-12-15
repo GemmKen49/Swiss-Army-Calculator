@@ -49,6 +49,7 @@ app/src/main/kotlin/com/offline/calculator/ui/screens/GraphPages.kt
 app/src/main/kotlin/com/offline/calculator/ui/screens/GraphScreen.kt
 app/src/main/kotlin/com/offline/calculator/ui/screens/HistoryScreen.kt
 app/src/main/kotlin/com/offline/calculator/ui/screens/MatrixScreen.kt
+app/src/main/kotlin/com/offline/calculator/ui/screens/PlotGestures.kt
 app/src/main/kotlin/com/offline/calculator/ui/screens/PlotTools.kt
 app/src/main/kotlin/com/offline/calculator/ui/screens/SettingsScreen.kt
 app/src/main/kotlin/com/offline/calculator/ui/screens/StatisticsScreen.kt

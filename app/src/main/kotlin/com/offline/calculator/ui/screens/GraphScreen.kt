@@ -4,8 +4,6 @@ import android.widget.Toast
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -87,7 +85,7 @@ import com.offline.calculator.graph.Relation
 import com.offline.calculator.graph.Transforms
 import com.offline.calculator.graph.Viewport
 import com.offline.calculator.graph.middleTruncate
-import com.offline.calculator.graph.pointName
+import com.offline.calculator.graph.pointNames
 import com.offline.calculator.graph.snap
 import com.offline.calculator.graph.visibleArea
 import com.offline.calculator.mathedit.Cursor
@@ -96,6 +94,7 @@ import com.offline.calculator.ui.common.ChoiceRow
 import com.offline.calculator.ui.common.EditorPanel
 import com.offline.calculator.ui.common.IconKey
 import com.offline.calculator.ui.common.KeyboardCapture
+import com.offline.calculator.ui.common.LabelKey
 import com.offline.calculator.ui.common.MathView
 import com.offline.calculator.ui.common.Sideways
 import com.offline.calculator.ui.common.saveImage
@@ -441,6 +440,23 @@ private fun PlotView(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
+    /** Puts the trace where a finger touches, on a multiple of the tap step if there is one. */
+    fun place(at: Offset, width: Int, height: Int) {
+        val current = latest
+        val shown = area(current, current.view, width.toFloat(), height.toFloat())
+        val x = shown.xMin + shown.width * at.x / width
+        val y = shown.yMax - shown.height * at.y / height
+        trace = if (current.type == GraphType.POLAR) {
+            var angle = atan2(y, x)
+            while (angle < current.thetaFrom) angle += 2 * PI
+            // The step is in the unit on screen, so snap there.
+            val perRadian = current.angle.perRadian
+            snap(angle * perRadian, current.traceStep) / perRadian
+        } else {
+            snap(x, current.traceStep)
+        }
+    }
+
     Column(modifier) {
       Box(Modifier.weight(1f).fillMaxWidth()) {
         Canvas(
@@ -454,41 +470,30 @@ private fun PlotView(
                 .background(colors.surface)
                 .clipToBounds()
                 .pointerInput(tab.id) {
-                    detectTapGestures { tap ->
-                        val area = area(latest, latest.view, size.width.toFloat(), size.height.toFloat())
-                        val x = area.xMin + area.width * tap.x / size.width
-                        val y = area.yMax - area.height * tap.y / size.height
-                        trace = if (latest.type == GraphType.POLAR) {
-                            var angle = atan2(y, x)
-                            while (angle < latest.thetaFrom) angle += 2 * PI
-                            // The step is in the unit on screen, so snap there.
-                            val perRadian = latest.angle.perRadian
-                            snap(angle * perRadian, latest.traceStep) / perRadian
-                        } else {
-                            snap(x, latest.traceStep)
-                        }
-                    }
-                }
-                .pointerInput(tab.id) {
-                    detectTransformGestures { centroid, pan, zoom, _ ->
-                        // Read from the model, which is up to date even between frames.
-                        val current = model.book.tabs.firstOrNull { it.id == tab.id } ?: return@detectTransformGestures
-                        val area = area(current, current.view, size.width.toFloat(), size.height.toFloat())
-                        val dx = if (current.lockX) 0.0 else -pan.x.toDouble() * area.width / size.width
-                        val dy = if (current.lockY) 0.0 else pan.y.toDouble() * area.height / size.height
-                        val moved = Viewport(
-                            current.view.xMin + dx, current.view.xMax + dx,
-                            current.view.yMin + dy, current.view.yMax + dy,
-                        )
-                        val shown = area(current, moved, size.width.toFloat(), size.height.toFloat())
-                        // Zooming about the centre keeps a locked direction from drifting.
-                        val focusX = if (current.lockX) (shown.xMin + shown.xMax) / 2
-                        else shown.xMin + shown.width * centroid.x / size.width
-                        val focusY = if (current.lockY) (shown.yMin + shown.yMax) / 2
-                        else shown.yMax - shown.height * centroid.y / size.height
-                        val factor = if (current.lockZoom) 1.0 else zoom.toDouble()
-                        model.updateTab(tab.id) { it.copy(view = moved.zoom(factor, focusX, focusY)) }
-                    }
+                    detectPlotGestures(
+                        traceByDrag = { latest.lockX },
+                        onTrace = { at -> place(at, size.width, size.height) },
+                        onTransform = { centroid, pan, zoom ->
+                            // Read from the model, which is up to date even between frames.
+                            model.book.tabs.firstOrNull { it.id == tab.id }?.let { current ->
+                                val area = area(current, current.view, size.width.toFloat(), size.height.toFloat())
+                                val dx = if (current.lockX) 0.0 else -pan.x.toDouble() * area.width / size.width
+                                val dy = if (current.lockY) 0.0 else pan.y.toDouble() * area.height / size.height
+                                val moved = Viewport(
+                                    current.view.xMin + dx, current.view.xMax + dx,
+                                    current.view.yMin + dy, current.view.yMax + dy,
+                                )
+                                val shown = area(current, moved, size.width.toFloat(), size.height.toFloat())
+                                // Zooming about the centre keeps a locked direction from drifting.
+                                val focusX = if (current.lockX) (shown.xMin + shown.xMax) / 2
+                                else shown.xMin + shown.width * centroid.x / size.width
+                                val focusY = if (current.lockY) (shown.yMin + shown.yMax) / 2
+                                else shown.yMax - shown.height * centroid.y / size.height
+                                val factor = if (current.lockZoom) 1.0 else zoom.toDouble()
+                                model.updateTab(tab.id) { it.copy(view = moved.zoom(factor, focusX, focusY)) }
+                            }
+                        },
+                    )
                 },
         ) {
             val area = area(tab, view, size.width, size.height)
@@ -625,14 +630,14 @@ private fun PlotView(
             }
 
             /** Dots with their names; points outside the view are left out. */
-            fun dots(points: List<GraphPoint>, mark: String, color: Color) {
+            fun dots(points: List<GraphPoint>, names: List<String>, mark: String, color: Color) {
                 points.forEachIndexed { i, point ->
                     if (point.x < area.xMin || point.x > area.xMax || point.y < area.yMin || point.y > area.yMax) {
                         return@forEachIndexed
                     }
                     val at = Offset(px(point.x), py(point.y))
                     drawCircle(color, 5.dp.toPx(), at)
-                    val text = "${pointName(i)}$mark (${short(point.x)}, ${short(point.y)})"
+                    val text = "${names[i]}$mark (${short(point.x)}, ${short(point.y)})"
                     val measured = measurer.measure(text, TextStyle(color = color, fontSize = 11.sp))
                     drawText(
                         measured,
@@ -644,8 +649,9 @@ private fun PlotView(
                 }
             }
             val moved = Transforms.points(tab.points, tab.transforms)
-            dots(tab.points, "", if (moved.isEmpty()) colors.onSurface else colors.onSurface.copy(alpha = 0.35f))
-            dots(moved, "′", colors.tertiary)
+            val names = pointNames(tab.points)
+            dots(tab.points, names, "", if (moved.isEmpty()) colors.onSurface else colors.onSurface.copy(alpha = 0.35f))
+            dots(moved, names, "′", colors.tertiary)
 
             trace?.let { at ->
                 if (polar) {
@@ -748,7 +754,7 @@ private fun PlotView(
                         selected = tab.lockX || tab.lockY || tab.lockZoom,
                     ) { askLock = true }
                     // DRG: degrees, radians, gradians.
-                    IconKey(R.drawable.ic_angle, "Change angle unit", settings) {
+                    LabelKey(tab.angle.name, "Change angle unit", settings) {
                         val next = AngleMode.entries[(tab.angle.ordinal + 1) % AngleMode.entries.size]
                         model.updateTab(tab.id) { it.copy(angle = next) }
                     }
@@ -787,18 +793,6 @@ private fun PlotView(
             }
         }
         areaText?.let { Sideways(Modifier.fillMaxWidth()) { Text(it, style = MaterialTheme.typography.labelLarge, maxLines = 1) } }
-        trace?.let { at ->
-            val missing = plots.filter { !(if (polar) radial(it)(at) else it.f(at)).isFinite() }
-            val names = missing.joinToString { "${if (polar) "r" else "y"}${it.index + 1}" }
-            val where = "${if (polar) "θ" else "x"} = ${short(if (polar) at * unit else at)}"
-            Text(
-                if (missing.isEmpty()) where else "$where · $names undefined",
-                style = MaterialTheme.typography.labelLarge,
-            )
-        }
-        if (tangent && trace == null) Text("Tap the plot to place the tangent.", style = MaterialTheme.typography.labelMedium)
-        val steps = tab.traceStep?.let { " in steps of ${short(it)}" }.orEmpty()
-        Text("Tap to trace$steps · drag to move · pinch to zoom · ${tab.angle.name}", style = MaterialTheme.typography.labelSmall)
     }
 }
 

@@ -267,8 +267,18 @@ private fun ChartPage(data: List<Double>, modifier: Modifier) {
                     label("Q1 ${figure(summary.lowerQuartile)}", low, middle - half - room)
                     label("Q3 ${figure(summary.upperQuartile)}", high, middle - half - room * 2)
                     label("Median ${figure(summary.median)}", median, middle + half + 4)
-                    label("Min ${figure(summary.min)}", across(summary.min), middle + half + room + 4)
-                    label("Max ${figure(summary.max)}", across(summary.max), middle + half + room + 4)
+                    // Minimum and maximum share a row unless they would touch; one value gets one label.
+                    val below = middle + half + room + 4
+                    val minText = "Min ${figure(summary.min)}"
+                    val maxText = "Max ${figure(summary.max)}"
+                    if (summary.min == summary.max) {
+                        label("Min = Max = ${figure(summary.min)}", across(summary.min), below)
+                    } else {
+                        val reach = (measurer.measure(minText, style).size.width + measurer.measure(maxText, style).size.width) / 2f
+                        val crowded = across(summary.max) - across(summary.min) < reach + 8.dp.toPx()
+                        label(minText, across(summary.min), below)
+                        label(maxText, across(summary.max), if (crowded) below + room else below)
+                    }
                 }
                 ChartKind.SCATTER -> {
                     // Each value against its position in the list.

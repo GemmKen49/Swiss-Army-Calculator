@@ -227,7 +227,7 @@ object MatrixMath {
                 return inner
             }
             val c = source.getOrNull(at) ?: throw CalcException("The calculation is incomplete")
-            if (c in "ABCM") {
+            if (c == 'M' || isMatrixName(c)) {
                 at++
                 return MatrixValue.Grid(names(c))
             }

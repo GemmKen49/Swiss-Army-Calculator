@@ -8,14 +8,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -43,17 +46,19 @@ import com.offline.calculator.calc.ScientificKeys
 import com.offline.calculator.calc.Tone
 import com.offline.calculator.data.Settings
 import com.offline.calculator.engine.NumberFormat
+import com.offline.calculator.matrix.MATRIX_LIMIT
 import com.offline.calculator.matrix.MATRIX_MAX
 import com.offline.calculator.matrix.Matrix
+import com.offline.calculator.matrix.MatrixState
 import com.offline.calculator.matrix.MatrixValue
 import com.offline.calculator.mathedit.Node
 import com.offline.calculator.ui.common.ChoiceRow
+import com.offline.calculator.ui.common.KeyAction
 import com.offline.calculator.ui.common.KeypadField
 import com.offline.calculator.ui.common.ScientificKeypad
 import com.offline.calculator.ui.common.Sideways
+import com.offline.calculator.ui.common.applyKey
 import com.offline.calculator.ui.common.applyNumberKey
-
-private const val NAMES = "ABC"
 
 /** Where the keys type: a box of the matrix, or this for the calculation line. */
 private const val CALCULATION = -1
@@ -62,19 +67,20 @@ private fun matrixKey(label: String, code: String = label) = SciKey(label, Cmd.T
 
 /** The extra row above the number pad. */
 private val matrixRow = listOf(
-    matrixKey("A"), matrixKey("B"), matrixKey("C"), matrixKey("Ans"), matrixKey("det", "det("),
-    matrixKey("x⁻¹", "⁻¹"), matrixKey("xᵀ", "ᵀ"), matrixKey("^"),
+    matrixKey("Ans"), matrixKey("det", "det("), matrixKey("x⁻¹", "⁻¹"), matrixKey("xᵀ", "ᵀ"), matrixKey("^"),
     SciKey("=", Cmd.Equals, tone = Tone.EQUALS),
 )
 
 /** Pieces that DEL removes in one go. */
 private val pieces = listOf("det(", "Ans", "⁻¹")
 
-/** Fill in matrices A, B and C, then calculate with them. */
+/** Fill in matrices (A, B, C to start with; add more or rename them), then calculate with them. */
 @Composable
 fun MatrixScreen(model: AppViewModel, settings: Settings, panelHeight: Dp) {
     val state = model.matrices
     val grid = state.grid
+    var renaming by remember { mutableStateOf(false) }
+    val gridScroll = rememberScrollState()
     var target by remember(state.selected) { mutableIntStateOf(CALCULATION) }
     var cursor by remember(state.selected, target) { mutableStateOf(TextRange(Int.MAX_VALUE)) }
     // A box that no longer exists after shrinking falls back to the calculation.
@@ -103,6 +109,14 @@ fun MatrixScreen(model: AppViewModel, settings: Settings, panelHeight: Dp) {
                 current.withGrid(current.grid.with(index / MATRIX_MAX, index % MATRIX_MAX, next.text))
             },
         )
+    }
+
+    /** Types a matrix's name into the calculation, where its cursor is. */
+    fun insertName(name: Char) {
+        val calculation = text(CALCULATION)
+        val field = if (focused == CALCULATION) value(CALCULATION) else TextFieldValue(calculation, TextRange(calculation.length))
+        target = CALCULATION
+        change(CALCULATION, applyKey(field, KeyAction.Insert(name.toString())))
     }
 
     fun press(key: SciKey) {
@@ -137,7 +151,7 @@ fun MatrixScreen(model: AppViewModel, settings: Settings, panelHeight: Dp) {
     Column(Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 4.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             ChoiceRow(
-                listOf(0, 1, 2), state.selected, { "Matrix ${NAMES[it]}" },
+                state.grids.indices.toList(), state.selected, { "Matrix ${state.grids[it].name}" },
                 { model.editMatrices(state.copy(selected = it)) }, Modifier.weight(1f),
             )
             TextButton(onClick = { model.ask(Prompt.Menu(MenuKind.MODE), model.calculator) }) { Text("Mode") }
@@ -146,19 +160,41 @@ fun MatrixScreen(model: AppViewModel, settings: Settings, panelHeight: Dp) {
             Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
                 Size("Rows", grid.rows) { model.editMatrices(state.withGrid(grid.copy(rows = it))) }
                 Size("Columns", grid.cols) { model.editMatrices(state.withGrid(grid.copy(cols = it))) }
+                TextButton(onClick = { model.editMatrices(state.add()) }, enabled = state.grids.size < MATRIX_LIMIT) { Text("+ Matrix") }
+                TextButton(onClick = { renaming = true }) { Text("Rename") }
+                TextButton(onClick = { model.editMatrices(state.remove(state.selected)) }, enabled = state.grids.size > 1) {
+                    Text("Remove")
+                }
             }
-            repeat(grid.rows) { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    repeat(grid.cols) { column ->
-                        val index = row * MATRIX_MAX + column
-                        KeypadField(
-                            value(index), { change(index, it) }, "${row + 1},${column + 1}",
-                            settings.systemKeyboard, Modifier.weight(1f),
-                        ) { target = index }
+            // Up to four columns share the width; more scroll sideways.
+            val wide = grid.cols > 4
+            Column(
+                if (wide) Modifier.horizontalScroll(gridScroll) else Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                repeat(grid.rows) { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        repeat(grid.cols) { column ->
+                            val index = row * MATRIX_MAX + column
+                            KeypadField(
+                                value(index), { change(index, it) }, "${row + 1},${column + 1}",
+                                settings.systemKeyboard, if (wide) Modifier.width(84.dp) else Modifier.weight(1f),
+                            ) { target = index }
+                        }
                     }
                 }
             }
             HorizontalDivider(Modifier.padding(vertical = 4.dp))
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Insert")
+                state.grids.forEach { each ->
+                    OutlinedButton(onClick = { insertName(each.name) }) { Text("${each.name}") }
+                }
+            }
             KeypadField(
                 value(CALCULATION), { change(CALCULATION, it) }, "Calculate, e.g. A×B or det(A)",
                 settings.systemKeyboard, Modifier.fillMaxWidth(),
@@ -176,16 +212,22 @@ fun MatrixScreen(model: AppViewModel, settings: Settings, panelHeight: Dp) {
                 }
                 is MatrixValue.Grid -> {
                     Result(result.matrix)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
                         Text("Store in  ")
-                        repeat(3) { index ->
+                        state.grids.indices.forEach { index ->
                             OutlinedButton(onClick = { model.storeMatrix(index) }, modifier = Modifier.padding(end = 6.dp)) {
-                                Text("${NAMES[index]}")
+                                Text("${state.grids[index].name}")
                             }
                         }
                     }
                 }
                 null -> Unit
+            }
+        }
+        if (renaming) {
+            RenameDialog(state, { renaming = false }) { name ->
+                model.editMatrices(state.rename(state.selected, name))
+                renaming = false
             }
         }
         if (!settings.systemKeyboard) {
@@ -229,4 +271,36 @@ private fun Result(matrix: Matrix) {
             }
         }
     }
+}
+
+/** Asks for a new one-letter name for the selected matrix. */
+@Composable
+private fun RenameDialog(state: MatrixState, onDismiss: () -> Unit, onSave: (Char) -> Unit) {
+    var text by remember { mutableStateOf(state.grid.name.toString()) }
+    val name = text.singleOrNull()
+    val problem = when {
+        name == null -> "Type one capital letter."
+        name == state.grid.name -> null
+        else -> state.nameProblem(state.selected, name)
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Rename matrix ${state.grid.name}") },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it.takeLast(1).uppercase() },
+                    label = { Text("Name") },
+                    isError = problem != null,
+                    singleLine = true,
+                )
+                problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = name != null && problem == null, onClick = { name?.let(onSave) }) { Text("Rename") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }

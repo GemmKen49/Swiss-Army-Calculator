@@ -55,8 +55,8 @@ The angle button on the plot switches that tab between DEG, RAD and GRA.
   Android will not install an update over the existing app.
 
 ## Modes, memories and number bases
-- SHIFT AC chooses the mode: Calculator, Equation solver (polynomials to degree 6, 2–3 simultaneous
-  equations, or any equation in x) Matrices (A, B, C up to 4×4: + − ×, powers, det, inverse, transpose)
+- SHIFT AC chooses the mode: Calculator, Equation solver (polynomials to degree 10, 2–6 simultaneous
+  equations, or any equation in x) Matrices (any number of them, up to 6×6, each with a capital-letter name you choose: + − ×, powers, det, inverse, transpose)
   or Statistics (one list: results and quartiles, histogram, box plot, scatter; normal and binomial probability).
 - SHIFT RCL (STO) keeps a value under a name of up to 3 characters; RCL lists what is stored.
 - ENG opens a wheel to choose the power of ten.
@@ -76,3 +76,7 @@ minimum and maximum under "Key points", and save as image (Pictures/Calculator).
 - **Display > Tap step** makes taps on the plot land only on multiples of the step.
 - The lock button on the plot locks sideways movement, up and down movement or zoom, and sets the centre.
 - Statistics > Plot on graph adds the list to the current graph as points (position, value), first 100.
+- Points can have a one-character label of your own (blank = A, B, C …); a label already in use is refused.
+- With sideways movement locked, a mostly sideways drag on the plot follows your finger as a trace, a mostly
+  vertical drag still scrolls, and two fingers zoom.
+- New graph tabs take the first free name ("Graph 1", "Graph 2" …).

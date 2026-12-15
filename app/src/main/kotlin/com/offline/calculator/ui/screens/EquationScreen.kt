@@ -32,8 +32,11 @@ import com.offline.calculator.calc.Prompt
 import com.offline.calculator.calc.SciKey
 import com.offline.calculator.calc.ScientificKeys
 import com.offline.calculator.data.Settings
+import com.offline.calculator.solver.MAX_DEGREE
+import com.offline.calculator.solver.MAX_UNKNOWNS
 import com.offline.calculator.solver.SolverForm
 import com.offline.calculator.solver.SolverKind
+import com.offline.calculator.solver.UNKNOWNS
 import com.offline.calculator.ui.common.ChoiceRow
 import com.offline.calculator.ui.common.EditorPanel
 import com.offline.calculator.ui.common.KeyboardCapture
@@ -110,9 +113,9 @@ private fun Coefficients(model: AppViewModel, settings: Settings, panelHeight: D
             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            val letters = "abcdefg"
+            val letters = "abcdefghijk"
             if (form.kind == SolverKind.POLYNOMIAL) {
-                ChoiceRow((2..6).toList(), form.degree, { "Degree $it" }, { model.editSolver(form.copy(degree = it)) })
+                ChoiceRow((2..MAX_DEGREE).toList(), form.degree, { "Degree $it" }, { model.editSolver(form.copy(degree = it)) })
                 Text(polynomialShape(form), style = MaterialTheme.typography.titleMedium)
                 (0..form.degree).chunked(3).forEach { row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -120,9 +123,9 @@ private fun Coefficients(model: AppViewModel, settings: Settings, panelHeight: D
                     }
                 }
             } else {
-                ChoiceRow(listOf(2, 3), form.unknowns, { "$it unknowns" }, { model.editSolver(form.copy(unknowns = it)) })
+                ChoiceRow((2..MAX_UNKNOWNS).toList(), form.unknowns, { "$it unknowns" }, { model.editSolver(form.copy(unknowns = it)) })
                 Text(
-                    if (form.unknowns == 2) "ax + by = c" else "ax + by + cz = d",
+                    (0 until form.unknowns).joinToString(" + ") { "${letters[it]}${UNKNOWNS[it]}" } + " = ${letters[form.unknowns]}",
                     style = MaterialTheme.typography.titleMedium,
                 )
                 repeat(form.unknowns) { equation ->
@@ -161,6 +164,10 @@ private fun Coefficients(model: AppViewModel, settings: Settings, panelHeight: D
 }
 
 private fun polynomialShape(form: SolverForm): String {
-    val powers = listOf("", "x", "x²", "x³", "x⁴", "x⁵", "x⁶")
-    return (0..form.degree).joinToString(" + ") { "${"abcdefg"[it]}${powers[form.degree - it]}" } + " = 0"
+    fun power(n: Int) = when (n) {
+        0 -> ""
+        1 -> "x"
+        else -> "x" + n.toString().map { "⁰¹²³⁴⁵⁶⁷⁸⁹"[it - '0'] }.joinToString("")
+    }
+    return (0..form.degree).joinToString(" + ") { "${"abcdefghijk"[it]}${power(form.degree - it)}" } + " = 0"
 }

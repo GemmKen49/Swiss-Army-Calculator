@@ -47,7 +47,8 @@ import com.offline.calculator.graph.Transform
 import com.offline.calculator.graph.TransformKind
 import com.offline.calculator.graph.Transforms
 import com.offline.calculator.graph.Viewport
-import com.offline.calculator.graph.pointName
+import com.offline.calculator.graph.lastCharacter
+import com.offline.calculator.graph.pointNames
 import com.offline.calculator.ui.common.ChoiceRow
 import com.offline.calculator.ui.common.Section
 import com.offline.calculator.ui.common.Sideways
@@ -84,11 +85,21 @@ private fun NumberField(label: String, value: String, modifier: Modifier, onChan
 
 /** Adds, edits or removes one point. */
 @Composable
-private fun PointDialog(current: GraphPoint?, name: String, onDismiss: () -> Unit, onSave: (GraphPoint) -> Unit, onRemove: () -> Unit) {
+private fun PointDialog(
+    current: GraphPoint?,
+    name: String,
+    /** The names the other points have. */
+    taken: List<String>,
+    onDismiss: () -> Unit,
+    onSave: (GraphPoint) -> Unit,
+    onRemove: () -> Unit,
+) {
     var x by remember { mutableStateOf(current?.let { NumberFormat.format(it.x, 12) }.orEmpty()) }
     var y by remember { mutableStateOf(current?.let { NumberFormat.format(it.y, 12) }.orEmpty()) }
+    var label by remember { mutableStateOf(current?.label.orEmpty()) }
     val a = number(x)
     val b = number(y)
+    val used = label.isNotEmpty() && label in taken
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Point $name") },
@@ -98,13 +109,22 @@ private fun PointDialog(current: GraphPoint?, name: String, onDismiss: () -> Uni
                     NumberField("x", x, Modifier.weight(1f)) { x = it }
                     NumberField("y", y, Modifier.weight(1f)) { y = it }
                 }
+                OutlinedTextField(
+                    value = label,
+                    onValueChange = { label = lastCharacter(it).trim() },
+                    label = { Text("Label (one character, blank = automatic)") },
+                    isError = used,
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (used) Text("$label is already used by another point.", color = MaterialTheme.colorScheme.error)
                 if (current != null) {
                     TextButton(onClick = onRemove) { Text("Remove point", color = MaterialTheme.colorScheme.error) }
                 }
             }
         },
         confirmButton = {
-            TextButton(enabled = a != null && b != null, onClick = { if (a != null && b != null) onSave(GraphPoint(a, b)) }) {
+            TextButton(enabled = a != null && b != null && !used, onClick = { if (a != null && b != null) onSave(GraphPoint(a, b, label)) }) {
                 Text("Save")
             }
         },
@@ -115,8 +135,10 @@ private fun PointDialog(current: GraphPoint?, name: String, onDismiss: () -> Uni
 /** Shows the point dialog for [index], or for a new point when it is past the end of the list. */
 @Composable
 private fun EditPoint(model: AppViewModel, tab: GraphTab, index: Int, onClose: () -> Unit) {
+    val names = pointNames(tab.points)
     PointDialog(
-        tab.points.getOrNull(index), pointName(index), onClose,
+        tab.points.getOrNull(index), names.getOrElse(index) { "new" },
+        names.filterIndexed { i, _ -> i != index }, onClose,
         onSave = { point ->
             model.updateTab(tab.id) { current ->
                 val next = current.points.toMutableList()
@@ -211,14 +233,15 @@ internal fun ShapesPage(model: AppViewModel, tab: GraphTab, plots: List<Plot>, m
     var editing by remember(tab.id) { mutableStateOf<Int?>(null) }
     var adding by remember(tab.id) { mutableStateOf(false) }
     val moved = Transforms.points(tab.points, tab.transforms)
+    val names = pointNames(tab.points)
 
     Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Section("Points") {
             if (tab.points.isEmpty()) Text("Points you add show as dots on the plot.")
             tab.points.forEachIndexed { index, point ->
-                val copy = moved.getOrNull(index)?.let { "  →  ${pointName(index)}′ (${short(it.x)}, ${short(it.y)})" }.orEmpty()
+                val copy = moved.getOrNull(index)?.let { "  →  ${names[index]}′ (${short(it.x)}, ${short(it.y)})" }.orEmpty()
                 Sideways(Modifier.fillMaxWidth().clickable { editing = index }.padding(vertical = 10.dp)) {
-                    Text("${pointName(index)} (${short(point.x)}, ${short(point.y)})$copy", maxLines = 1, softWrap = false)
+                    Text("${names[index]} (${short(point.x)}, ${short(point.y)})$copy", maxLines = 1, softWrap = false)
                 }
             }
             TextButton(onClick = { editing = tab.points.size }, modifier = Modifier.fillMaxWidth()) { Text("+ Add point") }
@@ -392,7 +415,8 @@ internal fun TablePage(model: AppViewModel, tab: GraphTab, plots: List<Plot>, mo
                         val moved = Transforms.points(tab.points, tab.transforms)
                         if (tab.points.isNotEmpty()) {
                             val all = tab.points + moved
-                            val names = tab.points.indices.map { pointName(it) } + moved.indices.map { "${pointName(it)}′" }
+                            val own = pointNames(tab.points)
+                            val names = own + own.map { "$it′" }.take(moved.size)
                             SidewaysTable(
                                 listOf(
                                     TableRow("Point", names),
@@ -411,7 +435,7 @@ internal fun TablePage(model: AppViewModel, tab: GraphTab, plots: List<Plot>, mo
                             Text("Needs a point and a function with >, <, ≤ or ≥.", Modifier.padding(bottom = 8.dp))
                         } else {
                             val rows = listOf(
-                                TableRow("Point", tab.points.indices.map { pointName(it) }),
+                                TableRow("Point", pointNames(tab.points)),
                                 TableRow("(x, y)", tab.points.map { "(${short(it.x)}, ${short(it.y)})" }),
                             ) + tested.map { each ->
                                 TableRow(

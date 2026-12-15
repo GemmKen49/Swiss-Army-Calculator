@@ -14,18 +14,18 @@ data class SolverForm(
     val degree: Int = 2,
     val unknowns: Int = 2,
     /** Coefficients, highest power first. */
-    val polynomial: List<String> = List(7) { "" },
-    /** Three equations of four boxes each; two unknowns use the top left part. */
-    val system: List<String> = List(12) { "" },
+    val polynomial: List<String> = List(MAX_DEGREE + 1) { "" },
+    /** Six equations of seven boxes each; fewer unknowns use the top left part. */
+    val system: List<String> = List(MAX_UNKNOWNS * (MAX_UNKNOWNS + 1)) { "" },
 ) {
     /** How many boxes the current kind shows. */
     val boxes get() = if (kind == SolverKind.POLYNOMIAL) degree + 1 else unknowns * (unknowns + 1)
 
-    /** Position in [system] of visible box [index]; the constant is always the fourth of its row. */
+    /** Position in [system] of visible box [index]; the constant is always the last of its row. */
     private fun slot(index: Int): Int {
         val row = index / (unknowns + 1)
         val column = index % (unknowns + 1)
-        return row * 4 + if (column == unknowns) 3 else column
+        return row * (MAX_UNKNOWNS + 1) + if (column == unknowns) MAX_UNKNOWNS else column
     }
 
     fun text(index: Int): String =
@@ -65,9 +65,15 @@ data class SolverForm(
             }
         } else {
             val rows = List(unknowns) { row -> List(unknowns + 1) { number(row * (unknowns + 1) + it) } }
-            LinearSystem.solve(rows).mapIndexed { i, value -> "${"xyz"[i]} = ${NumberFormat.format(value, 10)}" }
+            LinearSystem.solve(rows).mapIndexed { i, value -> "${UNKNOWNS[i]} = ${NumberFormat.format(value, 10)}" }
         }
     } catch (e: CalcException) {
         listOf(e.message ?: "Cannot solve")
     }
 }
+
+const val MAX_DEGREE = 10
+const val MAX_UNKNOWNS = 6
+
+/** The names of the unknowns, in order. */
+const val UNKNOWNS = "xyzwuv"

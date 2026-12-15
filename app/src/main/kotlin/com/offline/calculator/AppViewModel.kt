@@ -179,7 +179,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     /** Copies the matrix answer into A, B or C. */
     fun storeMatrix(index: Int) {
         val result = matrixResult as? MatrixValue.Grid ?: return
-        val grid = MatrixGrid.of(result.matrix) { NumberFormat.format(it, 12) }
+        val grid = MatrixGrid.of(result.matrix, matrices.grids[index].name) { NumberFormat.format(it, 12) }
         editMatrices(matrices.withGrid(grid, index).copy(selected = index))
     }
 
