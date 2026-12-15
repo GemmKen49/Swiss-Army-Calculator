@@ -8,72 +8,87 @@ enum class SolverKind(val label: String) {
     POLYNOMIAL("Polynomial"), SIMULTANEOUS("Simultaneous"), EQUATION("Any equation")
 }
 
-/** The coefficient boxes of equation mode. An empty box counts as 0. */
+const val MAX_DEGREE = 10
+const val MAX_UNKNOWNS = 10
+const val MAX_EQUATIONS = 20
+
+/** The names of the unknowns, in order. */
+const val UNKNOWNS = "xyzwvutsrq"
+
+/**
+ * The coefficient boxes of equation mode. Each row is one equation: for a polynomial its
+ * coefficients, highest power first; for simultaneous equations the coefficient of each unknown
+ * and then the number after "=". An empty box counts as 0.
+ */
 data class SolverForm(
     val kind: SolverKind = SolverKind.POLYNOMIAL,
     val degree: Int = 2,
     val unknowns: Int = 2,
-    /** Coefficients, highest power first. */
-    val polynomial: List<String> = List(MAX_DEGREE + 1) { "" },
-    /** Six equations of seven boxes each; fewer unknowns use the top left part. */
-    val system: List<String> = List(MAX_UNKNOWNS * (MAX_UNKNOWNS + 1)) { "" },
+    val rows: List<List<String>> = listOf(List(3) { "" }),
+    /** False while the setup page is showing. */
+    val configured: Boolean = false,
 ) {
-    /** How many boxes the current kind shows. */
-    val boxes get() = if (kind == SolverKind.POLYNOMIAL) degree + 1 else unknowns * (unknowns + 1)
+    /** How many boxes each equation has. */
+    val width get() = widthOf(kind, degree, unknowns)
 
-    /** Position in [system] of visible box [index]; the constant is always the last of its row. */
-    private fun slot(index: Int): Int {
-        val row = index / (unknowns + 1)
-        val column = index % (unknowns + 1)
-        return row * (MAX_UNKNOWNS + 1) + if (column == unknowns) MAX_UNKNOWNS else column
+    fun text(row: Int, column: Int): String = rows[row][column]
+
+    fun with(row: Int, column: Int, text: String): SolverForm =
+        copy(rows = rows.mapIndexed { r, boxes -> if (r == row) boxes.mapIndexed { c, old -> if (c == column) text else old } else boxes })
+
+    fun addRow(): SolverForm = if (rows.size >= MAX_EQUATIONS) this else copy(rows = rows + listOf(List(width) { "" }))
+
+    /** There is always at least one equation. */
+    fun removeRow(index: Int): SolverForm =
+        if (rows.size <= 1 || index !in rows.indices) this else copy(rows = rows.filterIndexed { i, _ -> i != index })
+
+    /** The form for a new setup. The equations are kept if the shape did not change. */
+    fun created(kind: SolverKind, degree: Int, unknowns: Int): SolverForm {
+        val same = kind == this.kind && widthOf(kind, degree, unknowns) == width
+        if (same && kind != SolverKind.EQUATION) return copy(degree = degree, unknowns = unknowns, configured = true)
+        val count = if (kind == SolverKind.SIMULTANEOUS) unknowns else 1
+        return SolverForm(kind, degree, unknowns, List(count) { List(widthOf(kind, degree, unknowns)) { "" } }, true)
     }
 
-    fun text(index: Int): String =
-        if (kind == SolverKind.POLYNOMIAL) polynomial[index] else system[slot(index)]
-
-    fun with(index: Int, text: String): SolverForm =
-        if (kind == SolverKind.POLYNOMIAL) copy(polynomial = polynomial.toMutableList().also { it[index] = text })
-        else copy(system = system.toMutableList().also { it[slot(index)] = text })
-
-    private fun number(index: Int): Double {
-        val text = text(index)
+    private fun number(row: Int, column: Int): Double {
+        val text = text(row, column)
         return if (text.isBlank()) 0.0 else ExpressionParser.evaluate(text)
     }
 
-    val valid get() = (0 until boxes).all { runCatching { number(it) }.isSuccess }
+    val valid get() = rows.indices.all { r -> (0 until width).all { c -> runCatching { number(r, c) }.isSuccess } }
 
-    /** The equation in words, for history. */
+    /** The equations in words, for history. */
     fun summary(): String {
-        fun shown(i: Int) = text(i).ifBlank { "0" }
-        return if (kind == SolverKind.POLYNOMIAL) {
-            "Polynomial " + (0..degree).joinToString(", ") { shown(it) }
-        } else {
-            "Equations " + (0 until unknowns).joinToString("; ") { row ->
-                (0..unknowns).joinToString(", ") { shown(row * (unknowns + 1) + it) }
-            }
-        }
+        fun shown(r: Int, c: Int) = text(r, c).ifBlank { "0" }
+        val all = rows.indices.joinToString("; ") { r -> (0 until width).joinToString(", ") { shown(r, it) } }
+        return (if (kind == SolverKind.POLYNOMIAL) "Polynomial " else "Equations ") + all
     }
 
     /** One line per solution, or the reason there is none. */
     fun solve(): List<String> = try {
         if (kind == SolverKind.POLYNOMIAL) {
-            Polynomial.roots(List(degree + 1) { number(it) }).mapIndexed { i, root ->
-                val fraction = if (root.im == 0.0) NumberFormat.fraction(root.re) else null
-                val exact = fraction?.takeIf { it.denominator <= 10_000 }
-                    ?.let { "  (${if (it.negative) "-" else ""}${it.numerator}/${it.denominator})" }.orEmpty()
-                "x${i + 1} = ${root.text()}$exact"
+            rows.indices.flatMap { r ->
+                val header = if (rows.size > 1) listOf("Equation ${r + 1}") else emptyList()
+                header + try {
+                    Polynomial.roots(List(width) { number(r, it) }).mapIndexed { i, root ->
+                        val fraction = if (root.im == 0.0) NumberFormat.fraction(root.re) else null
+                        val exact = fraction?.takeIf { it.denominator <= 10_000 }
+                            ?.let { "  (${if (it.negative) "-" else ""}${it.numerator}/${it.denominator})" }.orEmpty()
+                        "x${i + 1} = ${root.text()}$exact"
+                    }
+                } catch (e: CalcException) {
+                    // One bad equation should not hide the others.
+                    if (rows.size > 1) listOf(e.message ?: "Cannot solve") else throw e
+                }
             }
         } else {
-            val rows = List(unknowns) { row -> List(unknowns + 1) { number(row * (unknowns + 1) + it) } }
-            LinearSystem.solve(rows).mapIndexed { i, value -> "${UNKNOWNS[i]} = ${NumberFormat.format(value, 10)}" }
+            Equations.describe(List(rows.size) { r -> List(width) { number(r, it) } }, unknowns, UNKNOWNS)
         }
     } catch (e: CalcException) {
         listOf(e.message ?: "Cannot solve")
     }
+
+    companion object {
+        fun widthOf(kind: SolverKind, degree: Int, unknowns: Int) = if (kind == SolverKind.POLYNOMIAL) degree + 1 else unknowns + 1
+    }
 }
-
-const val MAX_DEGREE = 10
-const val MAX_UNKNOWNS = 6
-
-/** The names of the unknowns, in order. */
-const val UNKNOWNS = "xyzwuv"

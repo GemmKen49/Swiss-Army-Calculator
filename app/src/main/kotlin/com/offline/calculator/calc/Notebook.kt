@@ -7,6 +7,8 @@ import com.offline.calculator.engine.EvalContext
 import com.offline.calculator.engine.ExpressionParser
 import com.offline.calculator.engine.NumberFormat
 import com.offline.calculator.engine.Numerics
+import com.offline.calculator.solver.Polynomial
+import com.offline.calculator.solver.PolynomialFit
 import com.offline.calculator.graph.GraphMath
 import com.offline.calculator.mathedit.BoxKind
 import com.offline.calculator.mathedit.Cursor
@@ -365,7 +367,17 @@ class NotebookLogic(
     private fun solveAll(state: Notebook): Outcome {
         if (state.line.editor.isEmpty) return Outcome(state)
         return try {
-            val sides = Linearizer.code(state.line.editor.nodes).split('=')
+            val code = Linearizer.code(state.line.editor.nodes)
+            if ('=' !in code) {
+                // Something like 2+3 is just a calculation; it only needs solving when it holds x.
+                try {
+                    ExpressionParser.parse(code).eval(context(state))
+                    return evaluate(state)
+                } catch (e: CalcException) {
+                    if (e.message?.startsWith("x is for") != true) return evaluate(state)
+                }
+            }
+            val sides = code.split('=')
             if (sides.size > 2) throw CalcException("Use only one =")
             val left = ExpressionParser.parse(sides[0])
             val right = sides.getOrNull(1)?.let { ExpressionParser.parse(it) }
@@ -380,10 +392,13 @@ class NotebookLogic(
                     Double.NaN
                 }
             }
-            // A fine pass close to zero, then a coarse one further out.
+            // A polynomial is solved exactly, including repeated, huge and complex roots.
+            PolynomialFit.of(f)?.let { return polynomialAnswer(state, it) }
+            // A fine pass close to zero, then coarser ones further out.
             val near = GraphMath.roots(-20.0, 20.0, samples = 4000, limit = 100, f = f)
             val far = GraphMath.roots(-1000.0, 1000.0, samples = 20_000, limit = 200, f = f)
-            val found = near + far.filter { abs(it) > 20.0 }
+            val farther = GraphMath.roots(-100_000.0, 100_000.0, samples = 40_000, limit = 100, f = f)
+            val found = near + far.filter { abs(it) > 20.0 } + farther.filter { abs(it) > 1000.0 }
             val roots = found.ifEmpty { listOf(Numerics.solve(0.0, f)) }
                 .map { root -> (Math.rint(root * 1e9) / 1e9).takeIf { abs(f(it)) <= abs(f(root)) } ?: root }
             if (roots.isEmpty()) throw failure ?: CalcException("No solution found")
@@ -397,6 +412,23 @@ class NotebookLogic(
         } catch (e: CalcException) {
             Outcome(finish(state, null, e.message))
         }
+    }
+
+    /** The answer for an equation known to be a polynomial; [coefficients] run from the highest power down. */
+    private fun polynomialAnswer(state: Notebook, coefficients: List<Double>): Outcome {
+        if (coefficients.size == 1) {
+            throw CalcException(if (coefficients[0] == 0.0) "Every x is a solution" else "No solution")
+        }
+        val roots = Polynomial.roots(coefficients)
+        val real = roots.filter { it.im == 0.0 }.map { it.re }.sorted()
+        if (real.isEmpty()) {
+            throw CalcException("No real solution. Complex: x = " + roots.joinToString(", ") { it.text() })
+        }
+        val closest = real.minBy { abs(it) }
+        // A repeated root is one solution.
+        val answer = Answer(closest, label = "x = " + real.map { NumberFormat.format(it, 10) }.distinct().joinToString())
+        val next = state.copy(ans = closest, variables = state.variables + ('X' to closest))
+        return Outcome(finish(next, answer, null), record(next, answer))
     }
 
     private fun calc(state: Notebook): Outcome {

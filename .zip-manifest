@@ -58,6 +58,7 @@ app/src/main/kotlin/com/offline/calculator/ui/theme/Theme.kt
 app/src/main/res/drawable/ic_angle.xml
 app/src/main/res/drawable/ic_area.xml
 app/src/main/res/drawable/ic_back.xml
+app/src/main/res/drawable/ic_delete.xml
 app/src/main/res/drawable/ic_history.xml
 app/src/main/res/drawable/ic_keyboard.xml
 app/src/main/res/drawable/ic_launcher_foreground.xml

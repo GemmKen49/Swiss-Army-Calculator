@@ -46,10 +46,13 @@ import com.offline.calculator.graph.TableKind
 import com.offline.calculator.graph.Transform
 import com.offline.calculator.graph.TransformKind
 import com.offline.calculator.graph.Transforms
+import com.offline.calculator.graph.pointTarget
+import com.offline.calculator.graph.sameSpot
 import com.offline.calculator.graph.Viewport
 import com.offline.calculator.graph.lastCharacter
 import com.offline.calculator.graph.pointNames
 import com.offline.calculator.ui.common.ChoiceRow
+import com.offline.calculator.ui.common.Dropdown
 import com.offline.calculator.ui.common.Section
 import com.offline.calculator.ui.common.Sideways
 import com.offline.calculator.ui.common.SidewaysTable
@@ -148,7 +151,12 @@ private fun EditPoint(model: AppViewModel, tab: GraphTab, index: Int, onClose: (
             onClose()
         },
         onRemove = {
-            model.updateTab(tab.id) { current -> current.copy(points = current.points.filterIndexed { i, _ -> i != index }) }
+            model.updateTab(tab.id) { current ->
+                current.copy(
+                    points = current.points.filterIndexed { i, _ -> i != index },
+                    transforms = Transforms.afterRemovingPoint(current.transforms, index),
+                )
+            }
             onClose()
         },
     )
@@ -168,12 +176,14 @@ private fun describe(transform: Transform, angle: AngleMode): String {
 @Composable
 private fun TransformDialog(
     functions: List<Int>,
+    pointNames: List<String>,
     variable: String,
     angle: AngleMode,
     onDismiss: () -> Unit,
     onSave: (Transform) -> Unit,
 ) {
-    var target by remember { mutableIntStateOf(TRANSFORM_POINTS) }
+    val targets = listOf(TRANSFORM_POINTS) + pointNames.indices.map { pointTarget(it) } + functions
+    var target by remember { mutableIntStateOf(if (pointNames.isNotEmpty()) TRANSFORM_POINTS else functions.firstOrNull() ?: TRANSFORM_POINTS) }
     var kind by remember { mutableStateOf(TransformKind.MOVE_BY) }
     val quarter = when (angle) { AngleMode.DEG -> "90"; AngleMode.RAD -> "π÷2"; AngleMode.GRA -> "100" }
     var values by remember(kind) {
@@ -193,12 +203,19 @@ private fun TransformDialog(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Apply to", style = MaterialTheme.typography.labelLarge)
-                ChoiceRow(
-                    listOf(TRANSFORM_POINTS) + functions, target,
-                    { if (it == TRANSFORM_POINTS) "All points" else "$variable${it + 1}" }, { target = it },
-                )
+                Dropdown(
+                    targets, target,
+                    {
+                        when {
+                            it == TRANSFORM_POINTS -> "All points"
+                            it <= -2 -> "Point ${pointNames.getOrElse(-2 - it) { "?" }}"
+                            else -> "$variable${it + 1}"
+                        }
+                    },
+                    Modifier.fillMaxWidth(),
+                ) { target = it }
                 Text("Do", style = MaterialTheme.typography.labelLarge)
-                ChoiceRow(TransformKind.entries, kind, { it.label }, { kind = it })
+                Dropdown(TransformKind.entries, kind, { it.label }, Modifier.fillMaxWidth()) { kind = it }
                 kind.fields.forEachIndexed { i, label ->
                     NumberField(label, values[i], Modifier.fillMaxWidth()) { text ->
                         values = values.toMutableList().also { it[i] = text }
@@ -239,7 +256,8 @@ internal fun ShapesPage(model: AppViewModel, tab: GraphTab, plots: List<Plot>, m
         Section("Points") {
             if (tab.points.isEmpty()) Text("Points you add show as dots on the plot.")
             tab.points.forEachIndexed { index, point ->
-                val copy = moved.getOrNull(index)?.let { "  →  ${names[index]}′ (${short(it.x)}, ${short(it.y)})" }.orEmpty()
+                val copy = moved.getOrNull(index)?.takeIf { !it.sameSpot(point) }
+                    ?.let { "  →  ${names[index]}′ (${short(it.x)}, ${short(it.y)})" }.orEmpty()
                 Sideways(Modifier.fillMaxWidth().clickable { editing = index }.padding(vertical = 10.dp)) {
                     Text("${names[index]} (${short(point.x)}, ${short(point.y)})$copy", maxLines = 1, softWrap = false)
                 }
@@ -249,7 +267,11 @@ internal fun ShapesPage(model: AppViewModel, tab: GraphTab, plots: List<Plot>, m
         Section("Transformations") {
             if (tab.transforms.isEmpty()) Text("Move, resize, rotate or flip. They apply in the order listed.")
             tab.transforms.forEachIndexed { index, transform ->
-                val on = if (transform.target == TRANSFORM_POINTS) "All points" else "$variable${transform.target + 1}"
+                val on = when {
+                    transform.target == TRANSFORM_POINTS -> "All points"
+                    transform.target <= -2 -> "Point ${names.getOrElse(-2 - transform.target) { "?" }}"
+                    else -> "$variable${transform.target + 1}"
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Sideways(Modifier.weight(1f)) {
                         Text("$on: ${describe(transform, tab.angle)}", maxLines = 1, softWrap = false)
@@ -267,7 +289,7 @@ internal fun ShapesPage(model: AppViewModel, tab: GraphTab, plots: List<Plot>, m
 
     editing?.let { index -> EditPoint(model, tab, index) { editing = null } }
     if (adding) {
-        TransformDialog(plots.map { it.index }, variable, tab.angle, { adding = false }) { transform ->
+        TransformDialog(plots.map { it.index }, names, variable, tab.angle, { adding = false }) { transform ->
             model.updateTab(tab.id) { it.copy(transforms = it.transforms + transform) }
             adding = false
         }
@@ -414,9 +436,10 @@ internal fun TablePage(model: AppViewModel, tab: GraphTab, plots: List<Plot>, mo
                     TableKind.POINTS -> {
                         val moved = Transforms.points(tab.points, tab.transforms)
                         if (tab.points.isNotEmpty()) {
-                            val all = tab.points + moved
                             val own = pointNames(tab.points)
-                            val names = own + own.map { "$it′" }.take(moved.size)
+                            val changed = moved.indices.filter { !moved[it].sameSpot(tab.points[it]) }
+                            val all = tab.points + changed.map { moved[it] }
+                            val names = own + changed.map { "${own[it]}′" }
                             SidewaysTable(
                                 listOf(
                                     TableRow("Point", names),

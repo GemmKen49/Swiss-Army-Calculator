@@ -86,6 +86,7 @@ import com.offline.calculator.graph.Transforms
 import com.offline.calculator.graph.Viewport
 import com.offline.calculator.graph.middleTruncate
 import com.offline.calculator.graph.pointNames
+import com.offline.calculator.graph.sameSpot
 import com.offline.calculator.graph.snap
 import com.offline.calculator.graph.visibleArea
 import com.offline.calculator.mathedit.Cursor
@@ -630,8 +631,9 @@ private fun PlotView(
             }
 
             /** Dots with their names; points outside the view are left out. */
-            fun dots(points: List<GraphPoint>, names: List<String>, mark: String, color: Color) {
+            fun dots(points: List<GraphPoint>, names: List<String>, mark: String, color: Color, which: (Int) -> Boolean) {
                 points.forEachIndexed { i, point ->
+                    if (!which(i)) return@forEachIndexed
                     if (point.x < area.xMin || point.x > area.xMax || point.y < area.yMin || point.y > area.yMax) {
                         return@forEachIndexed
                     }
@@ -650,8 +652,11 @@ private fun PlotView(
             }
             val moved = Transforms.points(tab.points, tab.transforms)
             val names = pointNames(tab.points)
-            dots(tab.points, names, "", if (moved.isEmpty()) colors.onSurface else colors.onSurface.copy(alpha = 0.35f))
-            dots(moved, names, "′", colors.tertiary)
+            val changed = moved.indices.filter { !moved[it].sameSpot(tab.points[it]) }.toSet()
+            dots(tab.points, names, "", colors.onSurface) { it !in changed }
+            // The original of a moved point stays faintly visible.
+            dots(tab.points, names, "", colors.onSurface.copy(alpha = 0.35f)) { it in changed }
+            dots(moved, names, "′", colors.tertiary) { it in changed }
 
             trace?.let { at ->
                 if (polar) {

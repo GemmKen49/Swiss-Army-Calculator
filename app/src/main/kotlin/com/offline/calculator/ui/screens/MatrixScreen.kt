@@ -1,7 +1,9 @@
 package com.offline.calculator.ui.screens
 
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,14 +13,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -31,6 +37,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
@@ -52,7 +60,6 @@ import com.offline.calculator.matrix.Matrix
 import com.offline.calculator.matrix.MatrixState
 import com.offline.calculator.matrix.MatrixValue
 import com.offline.calculator.mathedit.Node
-import com.offline.calculator.ui.common.ChoiceRow
 import com.offline.calculator.ui.common.KeyAction
 import com.offline.calculator.ui.common.KeypadField
 import com.offline.calculator.ui.common.ScientificKeypad
@@ -80,8 +87,15 @@ fun MatrixScreen(model: AppViewModel, settings: Settings, panelHeight: Dp) {
     val state = model.matrices
     val grid = state.grid
     var renaming by remember { mutableStateOf(false) }
+    var inserting by remember { mutableStateOf(false) }
     val gridScroll = rememberScrollState()
-    var target by remember(state.selected) { mutableIntStateOf(CALCULATION) }
+    // Switching matrices puts the keys on the first box of the one now showing.
+    var target by remember(state.selected, state.grid.name) { mutableIntStateOf(0) }
+    val firstBox = remember { FocusRequester() }
+    LaunchedEffect(state.selected, state.grid.name) {
+        withFrameNanos { }
+        runCatching { firstBox.requestFocus() }
+    }
     var cursor by remember(state.selected, target) { mutableStateOf(TextRange(Int.MAX_VALUE)) }
     // A box that no longer exists after shrinking falls back to the calculation.
     val focused = if (target != CALCULATION && (target / MATRIX_MAX >= grid.rows || target % MATRIX_MAX >= grid.cols)) {
@@ -150,9 +164,13 @@ fun MatrixScreen(model: AppViewModel, settings: Settings, panelHeight: Dp) {
 
     Column(Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 4.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            ChoiceRow(
-                state.grids.indices.toList(), state.selected, { "Matrix ${state.grids[it].name}" },
-                { model.editMatrices(state.copy(selected = it)) }, Modifier.weight(1f),
+            MatrixTabs(
+                state,
+                onSelect = { model.editMatrices(state.copy(selected = it)) },
+                onAdd = { model.editMatrices(state.add()) },
+                onRemove = { model.editMatrices(state.remove(it)) },
+                onRename = { renaming = true },
+                modifier = Modifier.weight(1f),
             )
             TextButton(onClick = { model.ask(Prompt.Menu(MenuKind.MODE), model.calculator) }) { Text("Mode") }
         }
@@ -160,11 +178,7 @@ fun MatrixScreen(model: AppViewModel, settings: Settings, panelHeight: Dp) {
             Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
                 Size("Rows", grid.rows) { model.editMatrices(state.withGrid(grid.copy(rows = it))) }
                 Size("Columns", grid.cols) { model.editMatrices(state.withGrid(grid.copy(cols = it))) }
-                TextButton(onClick = { model.editMatrices(state.add()) }, enabled = state.grids.size < MATRIX_LIMIT) { Text("+ Matrix") }
                 TextButton(onClick = { renaming = true }) { Text("Rename") }
-                TextButton(onClick = { model.editMatrices(state.remove(state.selected)) }, enabled = state.grids.size > 1) {
-                    Text("Remove")
-                }
             }
             // Up to four columns share the width; more scroll sideways.
             val wide = grid.cols > 4
@@ -176,30 +190,38 @@ fun MatrixScreen(model: AppViewModel, settings: Settings, panelHeight: Dp) {
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         repeat(grid.cols) { column ->
                             val index = row * MATRIX_MAX + column
+                            val box = if (wide) Modifier.width(84.dp) else Modifier.weight(1f)
                             KeypadField(
                                 value(index), { change(index, it) }, "${row + 1},${column + 1}",
-                                settings.systemKeyboard, if (wide) Modifier.width(84.dp) else Modifier.weight(1f),
+                                settings.systemKeyboard, if (index == 0) box.focusRequester(firstBox) else box,
                             ) { target = index }
                         }
                     }
                 }
             }
             HorizontalDivider(Modifier.padding(vertical = 4.dp))
-            Row(
-                Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("Insert")
-                state.grids.forEach { each ->
-                    OutlinedButton(onClick = { insertName(each.name) }) { Text("${each.name}") }
-                }
-            }
             KeypadField(
                 value(CALCULATION), { change(CALCULATION, it) }, "Calculate, e.g. A×B or det(A)",
                 settings.systemKeyboard, Modifier.fillMaxWidth(),
             ) { target = CALCULATION }
-            Button(onClick = model::calculateMatrix, modifier = Modifier.fillMaxWidth()) { Text("Calculate") }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Button(onClick = model::calculateMatrix, modifier = Modifier.weight(1f)) { Text("Calculate") }
+                // Pops up the matrices to put into the calculation.
+                Box {
+                    OutlinedButton(onClick = { inserting = true }) { Text("Insert matrix ▾") }
+                    DropdownMenu(expanded = inserting, onDismissRequest = { inserting = false }) {
+                        state.grids.forEach { each ->
+                            DropdownMenuItem(
+                                text = { Text("Matrix ${each.name}  (${each.rows}×${each.cols})") },
+                                onClick = {
+                                    insertName(each.name)
+                                    inserting = false
+                                },
+                            )
+                        }
+                    }
+                }
+            }
             model.matrixError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             when (val result = model.matrixResult) {
                 is MatrixValue.Number -> SelectionContainer {
@@ -303,4 +325,44 @@ private fun RenameDialog(state: MatrixState, onDismiss: () -> Unit, onSave: (Cha
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
+}
+
+/** One tab for each matrix, like the graph's tabs: tap to open, tap the open one to rename, ✕ to remove, + to add. */
+@Composable
+private fun MatrixTabs(
+    state: MatrixState,
+    onSelect: (Int) -> Unit,
+    onAdd: () -> Unit,
+    onRemove: (Int) -> Unit,
+    onRename: () -> Unit,
+    modifier: Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        state.grids.forEachIndexed { index, grid ->
+            val active = index == state.selected
+            Surface(
+                shape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp),
+                color = if (active) colors.secondaryContainer else colors.surfaceContainer,
+                contentColor = if (active) colors.onSecondaryContainer else colors.onSurfaceVariant,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Matrix ${grid.name}",
+                        Modifier.clickable { if (active) onRename() else onSelect(index) }
+                            .padding(start = 12.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+                        maxLines = 1,
+                    )
+                    if (state.grids.size > 1) {
+                        Text("✕", Modifier.clickable { onRemove(index) }.padding(horizontal = 10.dp, vertical = 10.dp))
+                    }
+                }
+            }
+        }
+        if (state.grids.size < MATRIX_LIMIT) TextButton(onClick = onAdd) { Text("+", fontSize = 24.sp) }
+    }
 }

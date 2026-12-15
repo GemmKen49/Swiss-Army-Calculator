@@ -38,8 +38,20 @@ enum class TransformKind(val label: String, val fields: List<String>) {
     FLIP_DIAGONAL("Flip over y = x", emptyList()),
 }
 
-/** What a transformation acts on: a function's position in the list, or all the points. */
+/**
+ * What a transformation acts on: a function's position in the list (0 or more), all the points
+ * ([TRANSFORM_POINTS]), or one point (see [pointTarget]).
+ */
 const val TRANSFORM_POINTS = -1
+
+/** The target that means only the point at [index]. */
+fun pointTarget(index: Int) = -2 - index
+
+/** The index of the single point a target means, or null if it does not mean one. */
+fun pointOfTarget(target: Int): Int? = if (target <= -2) -2 - target else null
+
+/** True when two points are in the same place, ignoring labels and signed zeros. */
+fun GraphPoint.sameSpot(other: GraphPoint) = abs(x - other.x) < 1e-12 && abs(y - other.y) < 1e-12
 
 /** [a], [b] and [c] are the kind's fields in order; angles are stored in radians. */
 data class Transform(
@@ -84,10 +96,22 @@ object Transforms {
         if (points.isEmpty()) GraphPoint(0.0, 0.0)
         else GraphPoint(points.sumOf { it.x } / points.size, points.sumOf { it.y } / points.size)
 
-    /** The transformed copies of [points]; empty when nothing acts on them. */
+    /**
+     * The points after every transformation that acts on points, in the order they were added; empty
+     * when there are none. A step for one point moves that point, "Move to" putting it at the spot;
+     * a step for all of them moves the middle of the points there.
+     */
     fun points(points: List<GraphPoint>, transforms: List<Transform>): List<GraphPoint> {
-        val steps = transforms.filter { it.target == TRANSFORM_POINTS }
-        return if (steps.isEmpty()) emptyList() else points.map(mapper(steps, middle(points)))
+        val steps = transforms.filter { it.target == TRANSFORM_POINTS || it.target <= -2 }
+        if (steps.isEmpty()) return emptyList()
+        var current = points
+        for (step in steps) {
+            val only = pointOfTarget(step.target)
+            if (only != null && only !in current.indices) continue
+            val move = mapper(listOf(step), if (only == null) middle(current) else current[only])
+            current = current.mapIndexed { i, p -> if (only == null || only == i) move(p) else p }
+        }
+        return current
     }
 
     /**
@@ -130,6 +154,16 @@ object Transforms {
                 else -> null
             }
         }
+
+    /** Keeps transformations on single points attached to the same points after the one at [index] is removed. */
+    fun afterRemovingPoint(transforms: List<Transform>, index: Int): List<Transform> = transforms.mapNotNull { t ->
+        val point = pointOfTarget(t.target) ?: return@mapNotNull t
+        when {
+            point == index -> null
+            point > index -> t.copy(target = pointTarget(point - 1))
+            else -> t
+        }
+    }
 }
 
 /** The multiple of [step] nearest to [value]; tapping the plot lands only on these. */

@@ -12,6 +12,8 @@ import com.offline.calculator.graph.TransformKind
 import com.offline.calculator.graph.Transforms
 import com.offline.calculator.graph.Viewport
 import com.offline.calculator.graph.lastCharacter
+import com.offline.calculator.graph.pointTarget
+import com.offline.calculator.graph.sameSpot
 import com.offline.calculator.graph.pointNames
 import com.offline.calculator.graph.snap
 import com.offline.calculator.mathedit.Editor
@@ -59,6 +61,23 @@ class StatisticsTest {
         assertEquals(0.0, turned[1].x, 1e-12)
         assertEquals(3.0, turned[1].y, 1e-12)
         assertEquals(emptyList<GraphPoint>(), Transforms.points(points, emptyList()))
+        // One point alone: "Move to" puts that very point at the spot and leaves the other.
+        val alone = Transforms.points(points, listOf(Transform(pointTarget(1), TransformKind.MOVE_TO, 7.0, 8.0)))
+        assertEquals(listOf(GraphPoint(1.0, 0.0), GraphPoint(7.0, 8.0)), alone)
+        // Steps for one point and for all of them are applied in the order they were added.
+        val mixed = Transforms.points(
+            points,
+            listOf(Transform(pointTarget(0), TransformKind.MOVE_BY, 0.0, 5.0), Transform(TRANSFORM_POINTS, TransformKind.FLIP_Y)),
+        )
+        assertEquals(listOf(GraphPoint(-1.0, 5.0), GraphPoint(-3.0, 0.0)), mixed)
+        assertEquals(emptyList<GraphPoint>(), Transforms.points(points, listOf(Transform(5, TransformKind.FLIP_Y))))
+        assertEquals(points, Transforms.points(points, listOf(Transform(pointTarget(9), TransformKind.FLIP_Y))))
+        assertEquals(true, GraphPoint(0.0, 0.0).sameSpot(GraphPoint(-0.0, 0.0, "A")))
+        val removed = Transforms.afterRemovingPoint(
+            listOf(Transform(pointTarget(0), TransformKind.FLIP_X), Transform(pointTarget(2), TransformKind.FLIP_X), Transform(1, TransformKind.FLIP_X)),
+            0,
+        )
+        assertEquals(listOf(Transform(pointTarget(1), TransformKind.FLIP_X), Transform(1, TransformKind.FLIP_X)), removed)
         val move = Transforms.mapper(listOf(Transform(0, TransformKind.MOVE_BY, 5.0, 2.0)), GraphPoint(0.0, 0.0))
         assertEquals(Viewport(-15.0, 5.0, -12.0, 8.0), Transforms.preimage(move, Viewport()))
         val lines = listOf(line("x"), line("2x"), line("3x"))

@@ -146,3 +146,135 @@ object LinearSystem {
         }
     }
 }
+
+/** Systems with any number of equations and unknowns. */
+object Equations {
+    private fun format(value: Double) = NumberFormat.format(if (abs(value) < 1e-12) 0.0 else value, 10)
+
+    /** "3 − 2y + z" style text for a constant and the multiples of the free unknowns. */
+    private fun expression(constant: Double, terms: List<Pair<Double, Char>>): String {
+        val used = terms.filter { abs(it.first) >= 1e-12 }
+        val text = StringBuilder()
+        if (abs(constant) >= 1e-12 || used.isEmpty()) text.append(format(constant))
+        used.forEach { (factor, name) ->
+            val size = format(abs(factor)).let { if (it == "1") "" else it }
+            if (text.isEmpty()) text.append(if (factor < 0) "−" else "").append(size).append(name)
+            else text.append(if (factor < 0) " − " else " + ").append(size).append(name)
+        }
+        return text.toString()
+    }
+
+    /**
+     * Solves the equations in [rows] (each holds the [unknowns] coefficients, then the number after "=").
+     * There may be more or fewer equations than unknowns. Returns lines to show: the values, a
+     * description of all solutions when there are many, or the reason there is none.
+     */
+    fun describe(rows: List<List<Double>>, unknowns: Int, names: String): List<String> {
+        if (rows.isEmpty()) throw CalcException("Add an equation")
+        if (rows.any { row -> row.size != unknowns + 1 || row.any { !it.isFinite() } }) throw CalcException("Check the numbers")
+        val m = Array(rows.size) { rows[it].toDoubleArray() }
+        // Scaling each equation makes "almost zero" mean the same for all of them.
+        m.forEach { row ->
+            val largest = row.maxOf { abs(it) }
+            if (largest > 0) for (i in row.indices) row[i] /= largest
+        }
+        val pivotColumns = mutableListOf<Int>()
+        var rank = 0
+        for (column in 0 until unknowns) {
+            if (rank == m.size) break
+            val pivot = (rank until m.size).maxBy { abs(m[it][column]) }
+            if (abs(m[pivot][column]) < 1e-10) continue
+            m[pivot] = m[rank].also { m[rank] = m[pivot] }
+            val divisor = m[rank][column]
+            for (k in column..unknowns) m[rank][k] /= divisor
+            for (r in m.indices) {
+                if (r == rank) continue
+                val factor = m[r][column]
+                if (factor != 0.0) for (k in column..unknowns) m[r][k] -= factor * m[rank][k]
+            }
+            pivotColumns += column
+            rank++
+        }
+        if ((rank until m.size).any { abs(m[it][unknowns]) > 1e-9 }) {
+            // The equations disagree. With more equations than unknowns, give the closest fit.
+            if (rank == unknowns && rows.size > unknowns) {
+                val normal = List(unknowns) { i ->
+                    List(unknowns + 1) { j -> rows.sumOf { it[i] * it[j] } }
+                }
+                val fit = runCatching { LinearSystem.solve(normal) }.getOrNull()
+                if (fit != null) {
+                    return listOf("No exact solution. Closest fit:") + fit.mapIndexed { i, v -> "${names[i]} = ${format(v)}" }
+                }
+            }
+            throw CalcException("No solution")
+        }
+        if (rank == unknowns) {
+            return List(unknowns) { i -> "${names[pivotColumns[i]]} = ${format(m[i][unknowns])}" }
+        }
+        val free = (0 until unknowns).filter { it !in pivotColumns }
+        val lines = mutableListOf("Infinitely many solutions")
+        for (column in 0 until unknowns) {
+            val row = pivotColumns.indexOf(column)
+            lines += if (row < 0) {
+                "${names[column]} = any value"
+            } else {
+                "${names[column]} = " + expression(m[row][unknowns], free.map { -m[row][it] to names[it] })
+            }
+        }
+        return lines
+    }
+}
+
+/** Finds out whether a function is a polynomial, and if so which. */
+object PolynomialFit {
+    private const val NODES = MAX_DEGREE + 1
+
+    /**
+     * The coefficients (highest power first, without leading zeros) of [f] if it is a polynomial of
+     * degree up to [MAX_DEGREE], else null. A constant gives a single coefficient.
+     */
+    fun of(f: (Double) -> Double): List<Double>? {
+        val values = DoubleArray(NODES) { f(it.toDouble()) }
+        if (values.any { !it.isFinite() }) return null
+        val scale = max(1.0, values.maxOf { abs(it) })
+        // Newton's forward differences at 0, 1, 2 … give the polynomial in the basis x(x-1)(x-2)…
+        val diffs = values.copyOf()
+        val newton = DoubleArray(NODES)
+        var factorial = 1.0
+        for (k in 0 until NODES) {
+            newton[k] = diffs[0] / factorial
+            for (i in 0 until NODES - k - 1) diffs[i] = diffs[i + 1] - diffs[i]
+            factorial *= (k + 1)
+        }
+        var degree = 0
+        for (k in 0 until NODES) {
+            // Rounding noise in a k-th difference is about 2^k times the size of the values.
+            val noise = 1e-9 * scale * 2.0.pow(k) / (1..k).fold(1.0) { a, b -> a * b }
+            if (abs(newton[k]) > noise) degree = k
+        }
+        // Expand the Newton form into powers of x.
+        var powers = doubleArrayOf(0.0)
+        var basis = doubleArrayOf(1.0)
+        for (k in 0..degree) {
+            powers = DoubleArray(max(powers.size, basis.size)) { i -> powers.getOrElse(i) { 0.0 } + newton[k] * basis.getOrElse(i) { 0.0 } }
+            // basis *= (x - k), stored from the constant up
+            val next = DoubleArray(basis.size + 1)
+            for (i in basis.indices) {
+                next[i + 1] += basis[i]
+                next[i] -= k * basis[i]
+            }
+            basis = next
+        }
+        val coefficients = powers.copyOf(degree + 1).reversed()
+        // A real polynomial also fits everywhere else; most other functions do not.
+        for (x in doubleArrayOf(-3.7, 0.123, 5.5, 12.25, -8.1, 0.5)) {
+            val expected = f(x)
+            val actual = coefficients.fold(0.0) { total, c -> total * x + c }
+            val magnitude = coefficients.fold(0.0) { total, c -> total * abs(x) + abs(c) }
+            if (!expected.isFinite() || abs(expected - actual) > 1e-7 * (1 + abs(expected) + magnitude)) return null
+        }
+        // Tidy numbers that rounding left a hair off a whole or simple value.
+        return coefficients.map { c -> Math.rint(c * 1e9) / 1e9 }.map { if (abs(it) < 1e-12) 0.0 else it }
+            .let { list -> list.dropWhile { it == 0.0 }.ifEmpty { listOf(0.0) } }
+    }
+}

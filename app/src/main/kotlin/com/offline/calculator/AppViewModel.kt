@@ -79,15 +79,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     /** Lines of the last solution of [solverForm]; empty once a box changes. */
     var solutions by mutableStateOf(emptyList<String>())
         private set
-    private val solverUndo = UndoStack<SolverForm>()
+    private var solverUndo = UndoStack<SolverForm>()
     val canUndoSolver get() = solverForm.let { solverUndo.canUndo }
     val canRedoSolver get() = solverForm.let { solverUndo.canRedo }
 
     fun editSolver(next: SolverForm) {
         if (next == solverForm) return
-        // Switching type or size is not something to undo; typing is.
-        val typed = next.polynomial != solverForm.polynomial || next.system != solverForm.system
-        if (typed) solverUndo.remember(solverForm)
+        // Typing and adding or deleting equations can be undone; choosing another type or size cannot.
+        val sameShape = next.kind == solverForm.kind && next.width == solverForm.width
+        if (!sameShape) solverUndo = UndoStack()
+        else if (next.rows != solverForm.rows) solverUndo.remember(solverForm)
         solverForm = next
         solutions = emptyList()
     }

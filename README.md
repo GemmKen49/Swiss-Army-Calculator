@@ -55,9 +55,17 @@ The angle button on the plot switches that tab between DEG, RAD and GRA.
   Android will not install an update over the existing app.
 
 ## Modes, memories and number bases
-- SHIFT AC chooses the mode: Calculator, Equation solver (polynomials to degree 10, 2–6 simultaneous
-  equations, or any equation in x) Matrices (any number of them, up to 6×6, each with a capital-letter name you choose: + − ×, powers, det, inverse, transpose)
-  or Statistics (one list: results and quartiles, histogram, box plot, scatter; normal and binomial probability).
+- SHIFT AC chooses the mode: Calculator, Equation solver, Matrices or Statistics.
+- **Equation solver**: a setup screen comes first. Pick the type (polynomial, simultaneous or any equation)
+  and the degree or number of unknowns from drop-downs (degree up to 10, up to 10 unknowns), then Create.
+  Each equation is a row of boxes in a sideways scroller, with a delete icon at its top right and
+  "+ Equation" below (up to 20 equations). Simultaneous systems may have more equations than unknowns
+  (closest fit if no exact answer) or fewer (answers in terms of the free unknowns).
+  "Any equation" also does plain calculations, and solves polynomials exactly.
+- **Matrices**: tabs along the top create, rename and remove matrices (up to 10, up to 6×6, capital-letter names).
+  "Insert matrix" pops up a list of matrices to type into the calculation. Operations: + − ×, powers,
+  det, inverse, transpose.
+- **Statistics** (one list: results and quartiles, histogram, box plot, scatter; normal and binomial probability).
 - SHIFT RCL (STO) keeps a value under a name of up to 3 characters; RCL lists what is stored.
 - ENG opens a wheel to choose the power of ten.
 - Converter → Operations: bases 2–36 with + − × ÷, remainder, AND, OR, XOR, NOT and shifts (whole numbers).
@@ -69,8 +77,8 @@ minimum and maximum under "Key points", and save as image (Pictures/Calculator).
 
 ## Points, transformations, tables and view locks
 - **Points** (graph page): add points by typing x and y; they show as dots named A, B, C …
-- **Transformations**: move by, move to, resize, rotate or flip the points or one function. The original stays
-  faded. Tracing, key points and the function tables use the original function.
+- **Transformations**: move by, move to, resize, rotate or flip all points, a single point or one function
+  (drop-downs for "Apply to" and "Do"). The original stays faded. Tracing, key points and the function tables use the original function.
 - **Table**: tables lie sideways. "+ Add table" offers all functions together, points, changes between steps
   and an inequality check.
 - **Display > Tap step** makes taps on the plot land only on multiples of the step.

@@ -22,11 +22,20 @@ import com.offline.calculator.engine.NumberFormat
 import com.offline.calculator.graph.GraphBook
 import com.offline.calculator.graph.GraphCodec
 import com.offline.calculator.graph.GraphMath
+import com.offline.calculator.solver.Equations
 import com.offline.calculator.solver.LinearSystem
 import com.offline.calculator.solver.Polynomial
+import com.offline.calculator.solver.PolynomialFit
 import com.offline.calculator.solver.SolverForm
 import com.offline.calculator.solver.SolverKind
+import com.offline.calculator.solver.UNKNOWNS
 import java.math.BigInteger
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.pow
+import kotlin.math.sin
+import kotlin.math.sqrt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -112,28 +121,67 @@ class ModesTest {
                 LinearSystem.solve(listOf(listOf(1.0, 1.0, 2.0), listOf(1.0, 1.0, 3.0)))
             }.message,
         )
-        var form = SolverForm(SolverKind.SIMULTANEOUS)
-        listOf("1", "1", "3", "1", "-1", "1").forEachIndexed { i, text -> form = form.with(i, text) }
+        var form = SolverForm().created(SolverKind.SIMULTANEOUS, 2, 2)
+        listOf(listOf("1", "1", "3"), listOf("1", "-1", "1")).forEachIndexed { r, row ->
+            row.forEachIndexed { c, text -> form = form.with(r, c, text) }
+        }
         assertEquals(listOf("x = 2", "y = 1"), form.solve())
-        assertEquals("1", form.copy(unknowns = 3).text(1))
+        // Choosing the same shape again keeps the equations; another shape starts afresh.
+        assertEquals("1", form.created(SolverKind.SIMULTANEOUS, 2, 2).text(1, 1).replace("-", ""))
+        assertEquals(3, form.created(SolverKind.SIMULTANEOUS, 3, 3).rows.size)
+        assertEquals("", form.created(SolverKind.SIMULTANEOUS, 3, 3).text(0, 0))
+    }
+
+    private fun describe(vararg rows: List<Double>, unknowns: Int) = Equations.describe(rows.toList(), unknowns, UNKNOWNS)
+
+    @Test fun anyNumberOfEquations() {
+        // More equations than unknowns that agree.
+        assertEquals(
+            listOf("x = 2", "y = 1"),
+            describe(listOf(1.0, 1.0, 3.0), listOf(1.0, -1.0, 1.0), listOf(2.0, 1.0, 5.0), unknowns = 2),
+        )
+        // ... or disagree: the closest fit is offered.
+        val fit = describe(listOf(1.0, 0.0, 1.0), listOf(0.0, 1.0, 1.0), listOf(1.0, 1.0, 3.0), unknowns = 2)
+        assertEquals("No exact solution. Closest fit:", fit[0])
+        assertEquals(listOf("x = 1.333333333", "y = 1.333333333"), fit.drop(1))
+        // Fewer equations than unknowns: all the solutions.
+        assertEquals(
+            listOf("Infinitely many solutions", "x = 3 − y", "y = any value"),
+            describe(listOf(1.0, 1.0, 3.0), unknowns = 2),
+        )
+        assertEquals(
+            listOf("Infinitely many solutions", "x = 1 − 2z", "y = 3 + z", "z = any value"),
+            describe(listOf(1.0, 0.0, 2.0, 1.0), listOf(0.0, 1.0, -1.0, 3.0), unknowns = 3),
+        )
+        // The same equation twice is not a contradiction.
+        assertEquals(listOf("x = 2"), describe(listOf(1.0, 2.0), listOf(2.0, 4.0), unknowns = 1))
+        assertEquals(
+            "No solution",
+            assertThrows(CalcException::class.java) { describe(listOf(1.0, 1.0, 2.0), listOf(1.0, 1.0, 3.0), unknowns = 2) }.message,
+        )
+        assertEquals(
+            "Add an equation",
+            assertThrows(CalcException::class.java) { Equations.describe(emptyList(), 2, UNKNOWNS) }.message,
+        )
     }
 
     @Test fun manyUnknowns() {
-        // x_i = i, with every equation x_i + (sum of the others) = 21 and a different weight each time.
-        val n = 6
-        var form = SolverForm(SolverKind.SIMULTANEOUS, unknowns = n)
+        // x_i = i; each equation has a 2 on its own unknown and 1 on the others.
+        val n = 10
+        var form = SolverForm().created(SolverKind.SIMULTANEOUS, 2, n)
         for (row in 0 until n) {
             var total = 0
             for (col in 0 until n) {
                 val coefficient = if (row == col) 2 else 1
                 total += coefficient * (col + 1)
-                form = form.with(row * (n + 1) + col, "$coefficient")
+                form = form.with(row, col, "$coefficient")
             }
-            form = form.with(row * (n + 1) + n, "$total")
+            form = form.with(row, n, "$total")
         }
-        assertEquals(listOf("x = 1", "y = 2", "z = 3", "w = 4", "u = 5", "v = 6"), form.solve())
-        assertEquals(listOf("x = 2", "y = 1"), SolverForm(SolverKind.SIMULTANEOUS).with(0, "1").with(1, "1").with(2, "3")
-            .with(3, "1").with(4, "-1").with(5, "1").solve())
+        assertEquals(List(n) { "${UNKNOWNS[it]} = ${it + 1}" }, form.solve())
+        form = form.addRow().removeRow(0)
+        assertEquals(n, form.rows.size)
+        assertEquals(1, SolverForm().removeRow(0).rows.size)
     }
 
     @Test fun highDegrees() {
@@ -141,10 +189,49 @@ class ModesTest {
         // Coefficients of (x-1)(x-2)…(x-10), highest power first.
         var c = listOf(1L)
         for (r in roots) c = (c + 0L).zip(listOf(0L) + c.map { it * -r }) { a, b -> a + b }
-        var form = SolverForm(SolverKind.POLYNOMIAL, degree = 10)
-        c.forEachIndexed { i, v -> form = form.with(i, "$v") }
+        var form = SolverForm().created(SolverKind.POLYNOMIAL, 10, 2)
+        c.forEachIndexed { i, v -> form = form.with(0, i, "$v") }
         val found = form.solve().map { it.substringAfter("= ").substringBefore(" ").toDouble() }.sorted()
         found.forEachIndexed { i, v -> assertEquals(roots[i].toDouble(), v, 1e-4) }
+    }
+
+    @Test fun severalPolynomials() {
+        var form = SolverForm().created(SolverKind.POLYNOMIAL, 2, 2).addRow()
+        listOf("1", "-3", "2").forEachIndexed { c, t -> form = form.with(0, c, t) }
+        listOf("1", "0", "1").forEachIndexed { c, t -> form = form.with(1, c, t) }
+        assertEquals(
+            listOf("Equation 1", "x1 = 1", "x2 = 2", "Equation 2", "x1 = i", "x2 = −i"),
+            form.solve(),
+        )
+    }
+
+    @Test fun polynomialsAreRecognised() {
+        fun fit(f: (Double) -> Double) = PolynomialFit.of(f)
+        assertEquals(listOf(1.0, -4.0, 4.0), fit { it * it - 4 * it + 4 })
+        assertEquals(listOf(5.0), fit { 5.0 })
+        assertEquals(listOf(0.0), fit { 0.0 })
+        assertEquals(listOf(1.0, 0.0, -1000000.0, 0.0, 1.0), fit { it.pow(4) - 1e6 * it * it + 1 })
+        assertEquals(listOf(0.5, 0.0, -2.5, 0.0), fit { 0.5 * it * it * it - 2.5 * it })
+        assertEquals(null, fit { cos(it) - it })
+        assertEquals(null, fit { sqrt(it) - 2 })
+        assertEquals(null, fit { sin(PI * it) })
+        assertEquals(null, fit { abs(it) })
+    }
+
+    @Test fun anyEquationFindsWhatPolynomialsFind() {
+        val solver = NotebookLogic(AngleMode.RAD, solver = true)
+        fun solve(text: String): String {
+            val state = typed(text, solver)
+            val done = solver.run(state, Cmd.Equals).state.line
+            return done.answer?.let { it.label ?: it.text() } ?: "error: ${done.error}"
+        }
+        // A repeated root, a huge root and no real roots used to give "No solution found".
+        assertEquals("x = 2", solve("x×x−4×x+4=0"))
+        assertEquals(true, solve("x×x−1000000×x+1=0").let { it.startsWith("x = ") && it.endsWith("1000000") })
+        assertEquals("error: No real solution. Complex: x = i, −i", solve("x×x+1=0"))
+        // Plain sums are just calculated.
+        assertEquals("5", solve("2+3"))
+        assertEquals("x = 0.7390851332", solve("cos(x)=x"))
     }
 
     @Test fun numberBases() {
