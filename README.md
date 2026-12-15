@@ -65,15 +65,25 @@ The angle button on the plot switches that tab between DEG, RAD and GRA.
 - **Matrices**: tabs along the top create, rename and remove matrices (up to 10, up to 6×6, capital-letter names).
   "Insert matrix" pops up a list of matrices to type into the calculation. Operations: + − ×, powers,
   det, inverse, transpose.
-- **Statistics** (one list: results and quartiles, histogram, box plot, scatter; normal and binomial probability).
+- **Statistics**: one list with results and quartiles, charts, and normal and binomial probability.
+  The histogram and box plot open on a set-up (start, end and step; blank is automatic); tap a histogram bar to
+  list its values. The box plot's Q1 and Q3 share one row. Scatter has x and y ranges, and tapping a point shows
+  its value. Probability values and chart set-ups are kept between sessions.
 - SHIFT RCL (STO) keeps a value under a name of up to 3 characters; RCL lists what is stored.
 - ENG opens a wheel to choose the power of ten.
 - Converter → Operations: bases 2–36 with + − × ÷, remainder, AND, OR, XOR, NOT and shifts (whole numbers).
 
 ## Graph tools
 Tangent line and area shading (buttons at the bottom left of the plot), sliders you add (any free letter or symbol, with its own range and step),
-inequalities (+ Function, or tap a function's name), labels beside traced points,
+labels beside traced points,
 minimum and maximum under "Key points", and save as image (Pictures/Calculator).
+
+## Graph functions
+- **+ Function** asks for a name (blank gives y1, y2 …) and a colour (blank is automatic; tap the swatch for a
+  triangle colour wheel). Rows show the name and a colon, e.g. `y1:`. Tap the name to change it later.
+- **+ Slider** sits to the left of **+ Function**.
+- The graph keypad's `=` types an equals sign. SHIFT + `=` offers `<`, `>`, `≤` and `≥`. Write `y ≥ x²` or just
+  `≥ x²`; only one symbol per function.
 
 ## Points, transformations, tables and view locks
 - **Points** (graph page): add points by typing x and y; they show as dots named A, B, C …

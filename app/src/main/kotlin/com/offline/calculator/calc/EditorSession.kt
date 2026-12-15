@@ -70,10 +70,6 @@ class EditorSession(
         val command = if (state.shift) key.shift ?: key.primary else key.primary
         if (graph) {
             when (command) {
-                Cmd.Equals -> {
-                    newLine()
-                    return null
-                }
                 Cmd.Calc, Cmd.Solve, Cmd.Store, is Cmd.MemoryAdd, Cmd.Eng -> return null
                 else -> Unit
             }

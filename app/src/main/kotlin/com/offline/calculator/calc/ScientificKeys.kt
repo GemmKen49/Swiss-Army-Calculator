@@ -3,7 +3,7 @@ package com.offline.calculator.calc
 import com.offline.calculator.mathedit.BoxKind
 import com.offline.calculator.mathedit.Node
 
-enum class MenuKind { CONSTANTS, CONVERSIONS, ANGLES, CLEAR, MODE }
+enum class MenuKind { CONSTANTS, CONVERSIONS, ANGLES, CLEAR, MODE, RELATIONS }
 
 /** What the Calculate tab does; SHIFT AC chooses. */
 enum class CalcMode(val label: String) { DEFAULT("Calculator"), EQUATION("Equation solver"), MATRIX("Matrices"), STATISTICS("Statistics") }
@@ -129,11 +129,17 @@ object ScientificKeys {
         }
     }
 
-    /** The number pad for graphs: Ans becomes the graph variable. */
+    /**
+     * The number pad for graphs: Ans becomes the graph variable, and "=" types an equals sign
+     * (SHIFT offers < > ≤ ≥) instead of calculating.
+     */
     private fun graphNumbers(variable: String) = numbers.map { row ->
         row.map { key ->
-            if (key.label == "Ans") SciKey(variable, type(variable, "x"), "DRG▸", Cmd.Menu(MenuKind.ANGLES), Tone.NUMBER)
-            else key
+            when (key.label) {
+                "Ans" -> SciKey(variable, type(variable, "x"), "DRG▸", Cmd.Menu(MenuKind.ANGLES), Tone.NUMBER)
+                "=" -> SciKey("=", type("="), "< > ≤ ≥", Cmd.Menu(MenuKind.RELATIONS), Tone.EQUALS)
+                else -> key
+            }
         }
     }
 
@@ -170,6 +176,14 @@ object ScientificKeys {
         conversion("km/h▸m/s", "÷3.6"), conversion("m/s▸km/h", "×3.6"),
         conversion("hp▸kW", "×0.7456998715822702"), conversion("kW▸hp", "÷0.7456998715822702"),
         conversion("cal▸J", "×4.184"), conversion("J▸cal", "÷4.184"),
+    )
+
+    /** Offered by SHIFT + "=" on the graph keypad. */
+    val relations: List<Pair<String, Cmd>> = listOf(
+        "<   less than" to type("<"),
+        ">   greater than" to type(">"),
+        "≤   less than or equal to" to type("≤"),
+        "≥   greater than or equal to" to type("≥"),
     )
 
     val angles: List<Pair<String, Cmd>> = listOf(

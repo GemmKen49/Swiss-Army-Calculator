@@ -23,6 +23,7 @@ import com.offline.calculator.data.Settings
 import com.offline.calculator.engine.AngleMode
 import com.offline.calculator.engine.CalcException
 import com.offline.calculator.engine.ExpressionParser
+import com.offline.calculator.stats.StatsPrefs
 import com.offline.calculator.engine.NumberFormat
 import com.offline.calculator.graph.Transforms
 import com.offline.calculator.graph.GraphBook
@@ -230,6 +231,24 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Chart set-ups and probability boxes, kept between sessions. */
+    var statsPrefs by mutableStateOf<Map<String, String>>(emptyMap())
+        private set
+    private var statsPrefsSave: Job? = null
+
+    fun statPref(key: String, default: String = "") = statsPrefs[key] ?: default
+
+    fun setStatPref(key: String, value: String) {
+        if (statsPrefs[key] == value) return
+        statsPrefs = statsPrefs + (key to value)
+        val snapshot = statsPrefs
+        statsPrefsSave?.cancel()
+        statsPrefsSave = viewModelScope.launch {
+            delay(400)
+            store.saveStatsPrefs(StatsPrefs.encode(snapshot))
+        }
+    }
+
     var converterUnits by mutableStateOf(ConverterUnits())
         private set
     var converterField by mutableStateOf(TextFieldValue("1", TextRange(1)))
@@ -274,6 +293,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             equations = equations.copy(variables = notebook.variables, named = notebook.named)
             matrices = MatrixState.decode(store.matrices.first())
             statistics = store.statistics.first().split(',').mapNotNull { it.toDoubleOrNull() }
+            statsPrefs = StatsPrefs.decode(store.statsPrefs.first())
         }
     }
 

@@ -83,6 +83,9 @@ fun QuestionDialog(model: AppViewModel, question: Question) {
                     }
                     "Angle" to modes + values
                 }
+                MenuKind.RELATIONS -> "Compare with" to ScientificKeys.relations.map { (name, command) ->
+                    name to { model.ask(session.run(command), session) }
+                }
                 MenuKind.CLEAR -> "Clear" to listOf<Pair<String, () -> Unit>>(
                     "All lines" to { session.clearLines() },
                     "Memories and Ans" to { model.calculator.clearMemories() },

@@ -31,7 +31,6 @@ import androidx.compose.ui.unit.sp
 import com.offline.calculator.engine.ExpressionParser
 import com.offline.calculator.engine.NumberFormat
 import com.offline.calculator.graph.GraphSlider
-import com.offline.calculator.graph.Relation
 import com.offline.calculator.ui.common.ChoiceRow
 import com.offline.calculator.ui.common.Sideways
 
@@ -62,31 +61,6 @@ internal fun Sliders(sliders: List<GraphSlider>, open: Boolean, onToggle: () -> 
             }
         }
     }
-}
-
-/** What "+ Function" adds: a function with one of the relations, or a slider. */
-@Composable
-internal fun AddDialog(
-    title: String,
-    variable: String,
-    onDismiss: () -> Unit,
-    onRelation: (Relation) -> Unit,
-    onSlider: (() -> Unit)?,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            Column {
-                val choices = Relation.entries.map { "$variable ${it.symbol}" to { onRelation(it) } } +
-                    listOfNotNull(onSlider?.let { "Slider" to it })
-                choices.forEach { (name, action) ->
-                    Text(name, Modifier.fillMaxWidth().clickable(onClick = action).padding(vertical = 10.dp), fontSize = 20.sp)
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
 }
 
 /** A slider's letter or symbol, range and step. */

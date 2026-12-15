@@ -17,6 +17,7 @@ app/src/main/kotlin/com/offline/calculator/engine/Expression.kt
 app/src/main/kotlin/com/offline/calculator/engine/InputEditor.kt
 app/src/main/kotlin/com/offline/calculator/engine/NumberFormat.kt
 app/src/main/kotlin/com/offline/calculator/engine/Numerics.kt
+app/src/main/kotlin/com/offline/calculator/graph/FunctionLine.kt
 app/src/main/kotlin/com/offline/calculator/graph/GraphMath.kt
 app/src/main/kotlin/com/offline/calculator/graph/GraphTabs.kt
 app/src/main/kotlin/com/offline/calculator/graph/Transforms.kt
@@ -45,6 +46,7 @@ app/src/main/kotlin/com/offline/calculator/ui/common/Sideways.kt
 app/src/main/kotlin/com/offline/calculator/ui/screens/CalculatorScreen.kt
 app/src/main/kotlin/com/offline/calculator/ui/screens/ConverterScreen.kt
 app/src/main/kotlin/com/offline/calculator/ui/screens/EquationScreen.kt
+app/src/main/kotlin/com/offline/calculator/ui/screens/FunctionDialog.kt
 app/src/main/kotlin/com/offline/calculator/ui/screens/GraphPages.kt
 app/src/main/kotlin/com/offline/calculator/ui/screens/GraphScreen.kt
 app/src/main/kotlin/com/offline/calculator/ui/screens/HistoryScreen.kt
@@ -79,6 +81,7 @@ app/src/main/res/values/strings.xml
 app/src/main/res/values/themes.xml
 app/src/main/res/xml/data_extraction_rules.xml
 app/src/test/kotlin/com/offline/calculator/CalculatorTest.kt
+app/src/test/kotlin/com/offline/calculator/GraphLineTest.kt
 app/src/test/kotlin/com/offline/calculator/MatrixTest.kt
 app/src/test/kotlin/com/offline/calculator/ModesTest.kt
 app/src/test/kotlin/com/offline/calculator/NotebookTest.kt

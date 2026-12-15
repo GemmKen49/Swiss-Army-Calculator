@@ -267,7 +267,9 @@ class ModesTest {
         val book = GraphBook().update(1) { it.copy(sliders = listOf(slider), functions = functions) }
         val opened = GraphCodec.decode(GraphCodec.encode(book))!!.tab
         assertEquals(listOf(slider), opened.sliders)
-        assertEquals(Relation.AT_MOST, Relation.of(opened.functions.line.tag))
+        // A relation saved by an older version becomes a symbol in front of the function.
+        assertEquals("≤ax", com.offline.calculator.mathedit.Linearizer.code(opened.functions.line.editor.nodes))
+        assertEquals(Relation.EQUAL, com.offline.calculator.graph.LineStyle.of(opened.functions.line.tag).legacy)
     }
 
     @Test fun graphExtras() {

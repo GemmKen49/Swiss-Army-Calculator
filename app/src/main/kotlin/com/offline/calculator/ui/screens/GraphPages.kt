@@ -177,7 +177,7 @@ private fun describe(transform: Transform, angle: AngleMode): String {
 private fun TransformDialog(
     functions: List<Int>,
     pointNames: List<String>,
-    variable: String,
+    functionNames: Map<Int, String>,
     angle: AngleMode,
     onDismiss: () -> Unit,
     onSave: (Transform) -> Unit,
@@ -209,7 +209,7 @@ private fun TransformDialog(
                         when {
                             it == TRANSFORM_POINTS -> "All points"
                             it <= -2 -> "Point ${pointNames.getOrElse(-2 - it) { "?" }}"
-                            else -> "$variable${it + 1}"
+                            else -> functionNames[it] ?: "${it + 1}"
                         }
                     },
                     Modifier.fillMaxWidth(),
@@ -246,7 +246,6 @@ private fun TransformDialog(
 /** The points typed in by hand, and the transformations applied to them or to functions. */
 @Composable
 internal fun ShapesPage(model: AppViewModel, tab: GraphTab, plots: List<Plot>, modifier: Modifier) {
-    val variable = if (tab.type == GraphType.POLAR) "r" else "y"
     var editing by remember(tab.id) { mutableStateOf<Int?>(null) }
     var adding by remember(tab.id) { mutableStateOf(false) }
     val moved = Transforms.points(tab.points, tab.transforms)
@@ -270,7 +269,7 @@ internal fun ShapesPage(model: AppViewModel, tab: GraphTab, plots: List<Plot>, m
                 val on = when {
                     transform.target == TRANSFORM_POINTS -> "All points"
                     transform.target <= -2 -> "Point ${names.getOrElse(-2 - transform.target) { "?" }}"
-                    else -> "$variable${transform.target + 1}"
+                    else -> plots.firstOrNull { it.index == transform.target }?.name ?: "${transform.target + 1}"
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Sideways(Modifier.weight(1f)) {
@@ -289,7 +288,7 @@ internal fun ShapesPage(model: AppViewModel, tab: GraphTab, plots: List<Plot>, m
 
     editing?.let { index -> EditPoint(model, tab, index) { editing = null } }
     if (adding) {
-        TransformDialog(plots.map { it.index }, names, variable, tab.angle, { adding = false }) { transform ->
+        TransformDialog(plots.map { it.index }, names, plots.associate { it.index to it.name }, tab.angle, { adding = false }) { transform ->
             model.updateTab(tab.id) { it.copy(transforms = it.transforms + transform) }
             adding = false
         }
@@ -320,7 +319,7 @@ internal fun KeyPointsPage(tab: GraphTab, plots: List<Plot>, modifier: Modifier)
             val functions = plots.map { plot ->
                 val f = search(plot)
                 KeyGroup(
-                    "$y${plot.index + 1}", colorOf(plot.index),
+                    plot.name, plot.color,
                     listOf(
                         row(ZERO_COLOR, "$y = 0 at", GraphMath.roots(from, to, f = f).map { short(it * unit) }),
                         row(MINIMUM_COLOR, "Minimum", GraphMath.extrema(from, to, false, f = f).map { at(it.x, it.y) }),
@@ -331,7 +330,7 @@ internal fun KeyPointsPage(tab: GraphTab, plots: List<Plot>, modifier: Modifier)
             val crossings = plots.indices.flatMap { i ->
                 (i + 1 until plots.size).map { j ->
                     val found = GraphMath.intersections(from, to, search(plots[i]), search(plots[j]))
-                    row(CROSSING_COLOR, "$y${plots[i].index + 1} and $y${plots[j].index + 1}", found.map { at(it.x, it.y) })
+                    row(CROSSING_COLOR, "${plots[i].name} and ${plots[j].name}", found.map { at(it.x, it.y) })
                 }
             }
             if (crossings.isEmpty()) functions else functions + KeyGroup("Crossings", CROSSING_COLOR, crossings)
@@ -389,7 +388,7 @@ internal fun TablePage(model: AppViewModel, tab: GraphTab, plots: List<Plot>, mo
             NumberField("Start", startText, Modifier.weight(1f)) { startText = it }
             NumberField("Step", stepText, Modifier.weight(1f)) { stepText = it }
         }
-        if (plots.size > 1 && plot != null) ChoiceRow(plots, plot, { "$y${it.index + 1}" }, { selected = it.index })
+        if (plots.size > 1 && plot != null) ChoiceRow(plots, plot, { it.name }, { selected = it.index })
         Section("Values") {
             if (plot == null) {
                 Text("Add a function first.", Modifier.padding(bottom = 8.dp))
@@ -398,7 +397,7 @@ internal fun TablePage(model: AppViewModel, tab: GraphTab, plots: List<Plot>, mo
                 SidewaysTable(
                     listOf(
                         TableRow(variable, xs.map(::cell)),
-                        TableRow("$y${plot.index + 1}", values.map(::cell), colorOf(plot.index)),
+                        TableRow(plot.name, values.map(::cell), plot.color),
                     ),
                     onMore = more,
                 )
@@ -413,7 +412,7 @@ internal fun TablePage(model: AppViewModel, tab: GraphTab, plots: List<Plot>, mo
                     } else {
                         val rows = remember(plots, xs) {
                             listOf(TableRow(variable, xs.map(::cell))) + plots.map { each ->
-                                TableRow("$y${each.index + 1}", xs.map { cell(each.f(it)) }, colorOf(each.index))
+                                TableRow(each.name, xs.map { cell(each.f(it)) }, each.color)
                             }
                         }
                         SidewaysTable(rows, onMore = more)
@@ -426,7 +425,7 @@ internal fun TablePage(model: AppViewModel, tab: GraphTab, plots: List<Plot>, mo
                         SidewaysTable(
                             listOf(
                                 TableRow(variable, xs.map(::cell)),
-                                TableRow("$y${plot.index + 1}", values.map(::cell), colorOf(plot.index)),
+                                TableRow(plot.name, values.map(::cell), plot.color),
                                 TableRow("Δ$y", changes.map(::cell)),
                                 TableRow("Δ$y ÷ Δ$variable", changes.map { cell(it / (step ?: Double.NaN)) }),
                             ),
@@ -462,7 +461,7 @@ internal fun TablePage(model: AppViewModel, tab: GraphTab, plots: List<Plot>, mo
                                 TableRow("(x, y)", tab.points.map { "(${short(it.x)}, ${short(it.y)})" }),
                             ) + tested.map { each ->
                                 TableRow(
-                                    "$y${each.index + 1} ${each.relation.symbol}",
+                                    "${each.name} ${each.relation.symbol}",
                                     tab.points.map { point ->
                                         var value = point.y
                                         var input = point.x
@@ -476,7 +475,7 @@ internal fun TablePage(model: AppViewModel, tab: GraphTab, plots: List<Plot>, mo
                                         val bound = each.f(input)
                                         if (!bound.isFinite()) "—" else if (holds(each.relation, value, bound)) "✓" else "✗"
                                     },
-                                    colorOf(each.index),
+                                    each.color,
                                 )
                             }
                             SidewaysTable(rows)

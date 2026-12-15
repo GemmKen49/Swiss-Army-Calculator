@@ -1,6 +1,9 @@
 package com.offline.calculator
 
+import com.offline.calculator.calc.Cmd
 import com.offline.calculator.calc.EditorSession
+import com.offline.calculator.calc.MenuKind
+import com.offline.calculator.calc.Prompt
 import com.offline.calculator.calc.Notebook
 import com.offline.calculator.calc.Record
 import com.offline.calculator.calc.SciKey
@@ -68,13 +71,19 @@ class SessionTest {
     @Test fun graphLinesAreNotEvaluated() {
         val s = session(graph = true)
         s.press(key(ScientificKeys.graph, "x"))
+        // "=" types an equals sign; it no longer starts a new function.
         s.press(key(ScientificKeys.graph, "="))
         s.press(key(ScientificKeys.polar, "θ"))
-        assertEquals(listOf("x", "x"), listOf(code(0), code(1)))
+        assertEquals(1, state.lines.size)
+        assertEquals("x=x", code(0))
+        s.newLine()
+        s.press(key(ScientificKeys.graph, "x"))
+        assertEquals("x", code(1))
         assertTrue(records.isEmpty())
         assertNull(s.press(key(ScientificKeys.functions, "CALC")))
         s.removeLine(0)
         assertEquals(1, state.lines.size)
+        assertEquals("x", code())
         s.removeLine(0)
         assertEquals("", code())
     }
@@ -141,5 +150,17 @@ class SessionTest {
         s.vertical(false)
         s.press(key(ScientificKeys.numbers, "2"))
         assertEquals("5/2", MathText.plain(state.line.editor.nodes))
+    }
+
+    @Test fun relationKeys() {
+        val equals = ScientificKeys.graph.flatten().first { it.label == "=" }
+        assertEquals("< > ≤ ≥", equals.shiftLabel)
+        val shifted = session(graph = true)
+        shifted.toggleShift()
+        val prompt = shifted.press(equals)
+        assertEquals(Prompt.Menu(MenuKind.RELATIONS), prompt)
+        assertEquals(listOf("<", ">", "≤", "≥"), ScientificKeys.relations.map { (it.second as Cmd.Type).token.show })
+        shifted.run(ScientificKeys.relations[3].second)
+        assertEquals("≥", code(0))
     }
 }

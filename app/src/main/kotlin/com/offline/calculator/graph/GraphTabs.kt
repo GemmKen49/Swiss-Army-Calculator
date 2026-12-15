@@ -1,6 +1,9 @@
 package com.offline.calculator.graph
 
 import com.offline.calculator.calc.Notebook
+import com.offline.calculator.calc.Line
+import com.offline.calculator.mathedit.Editor
+import com.offline.calculator.mathedit.Node
 import com.offline.calculator.calc.NotebookCodec
 import com.offline.calculator.engine.AngleMode
 import java.math.BigDecimal
@@ -192,7 +195,7 @@ object GraphCodec {
                 thetaFrom = number(13) ?: 0.0,
                 thetaTo = number(14) ?: (2 * Math.PI),
                 configured = f[15] == "true",
-                functions = NotebookCodec.decode(f[16]),
+                functions = withoutLegacyRelations(NotebookCodec.decode(f[16])),
                 sliders = f.getOrNull(19).orEmpty().split(SLIDER).mapNotNull { text ->
                     val part = text.split(PART)
                     if (part.size != 5) return@mapNotNull null
@@ -235,3 +238,16 @@ object GraphCodec {
         return GraphBook(tabs, (parts[0].toIntOrNull() ?: 0).coerceIn(0, tabs.lastIndex))
     }
 }
+
+/** Functions saved with a relation of their own get its symbol in front of the text instead. */
+internal fun withoutLegacyRelations(book: Notebook) = book.copy(
+    lines = book.lines.map { line ->
+        val style = LineStyle.of(line.tag)
+        if (style.legacy == Relation.EQUAL) {
+            line
+        } else {
+            val nodes = if (line.editor.isEmpty) emptyList() else listOf<Node>(Node.Token(style.legacy.symbol)) + line.editor.nodes
+            Line(Editor(nodes).toEnd(), line.answer, line.error, style.copy(legacy = Relation.EQUAL).encode())
+        }
+    },
+)

@@ -63,17 +63,70 @@ object Statistics {
     }
 
     /** Equal-width groups for a histogram: (from, to, how many). The last includes its upper end. */
-    fun histogram(data: List<Double>): List<Triple<Double, Double, Int>> {
-        if (data.isEmpty()) return emptyList()
-        val min = data.min()
-        val max = data.max()
-        if (min == max) return listOf(Triple(min - 0.5, max + 0.5, data.size))
-        val groups = ceil(log2(data.size.toDouble()) + 1).toInt().coerceIn(1, 20)
-        val width = (max - min) / groups
-        val counts = IntArray(groups)
-        data.forEach { counts[floor((it - min) / width).toInt().coerceIn(0, groups - 1)]++ }
-        return List(groups) { Triple(min + it * width, min + (it + 1) * width, counts[it]) }
+    fun histogram(data: List<Double>): List<Triple<Double, Double, Int>> =
+        histogramOf(data).groups.map { Triple(it.from, it.to, it.count) }
+
+    /** The most groups a histogram may have. */
+    const val MAX_GROUPS = 200
+
+    /**
+     * Groups of width [step] from [from] to [to]; any of the three left null is chosen automatically.
+     * A value belongs to the group whose lower end it reaches; the last group also holds [to] itself.
+     * Values outside the range are counted in [Histogram.outside].
+     */
+    fun histogramOf(data: List<Double>, from: Double? = null, to: Double? = null, step: Double? = null): Histogram {
+        if (data.isEmpty()) return Histogram(emptyList(), 0)
+        if (listOfNotNull(from, to, step).any { !it.isFinite() }) throw CalcException("Use ordinary numbers")
+        if (step != null && step <= 0) throw CalcException("The step must be above 0")
+        val low = from ?: data.min()
+        val high = to ?: data.max()
+        if (low >= high) {
+            // Every value equal and nothing chosen: one group around it.
+            if (from == null && to == null && data.min() == data.max()) {
+                return Histogram(listOf(Group(low - 0.5, high + 0.5, data)), 0)
+            }
+            throw CalcException("The end must be above the start")
+        }
+        val width = step ?: ((high - low) / ceil(log2(data.size.toDouble()) + 1).toInt().coerceIn(1, 20))
+        val needed = ceil((high - low) / width - 1e-9)
+        if (needed > MAX_GROUPS) throw CalcException("That makes ${needed.toLong()} groups; the most is $MAX_GROUPS")
+        val count = needed.toInt().coerceAtLeast(1)
+        val buckets = List(count) { mutableListOf<Double>() }
+        var outside = 0
+        val slack = 1e-9 * maxOf(1.0, abs(low), abs(high))
+        data.forEach { value ->
+            if (value < low - slack || value > high + slack) {
+                outside++
+            } else {
+                buckets[floor((value - low) / width + 1e-9).toInt().coerceIn(0, count - 1)].add(value)
+            }
+        }
+        return Histogram(
+            List(count) { Group(low + it * width, minOf(low + (it + 1) * width, high), buckets[it]) },
+            outside,
+        )
     }
+}
+
+/** One bar of a histogram and the values in it. */
+data class Group(val from: Double, val to: Double, val values: List<Double>) {
+    val count get() = values.size
+}
+
+data class Histogram(val groups: List<Group>, val outside: Int)
+
+/** Texts the statistics screens keep between sessions: chart set-ups and probability boxes. */
+object StatsPrefs {
+    private const val ITEM = '\u001D'
+    private const val FIELD = '\u001E'
+
+    fun encode(values: Map<String, String>) =
+        values.entries.joinToString("$ITEM") { "${it.key}$FIELD${it.value.filter { c -> c >= ' ' }}" }
+
+    fun decode(text: String): Map<String, String> = text.split(ITEM).mapNotNull {
+        val pair = it.split(FIELD, limit = 2)
+        if (pair.size == 2 && pair[0].isNotEmpty()) pair[0] to pair[1] else null
+    }.toMap()
 }
 
 object Probability {

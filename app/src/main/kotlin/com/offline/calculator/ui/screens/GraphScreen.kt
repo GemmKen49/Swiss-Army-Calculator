@@ -81,6 +81,9 @@ import com.offline.calculator.graph.GraphPoint
 import com.offline.calculator.graph.GraphSlider
 import com.offline.calculator.graph.GraphTab
 import com.offline.calculator.graph.GraphType
+import com.offline.calculator.graph.LineStyle
+import com.offline.calculator.graph.RelationText
+import com.offline.calculator.graph.lineName
 import com.offline.calculator.graph.Relation
 import com.offline.calculator.graph.Transforms
 import com.offline.calculator.graph.Viewport
@@ -118,31 +121,43 @@ private enum class GraphMode(val label: String) {
 
 private enum class AxisScale(val label: String) { EVEN("Even 1 : 1"), CUSTOM("Custom"), STRETCH("Stretch to fit") }
 
-internal class Plot(val index: Int, val f: (Double) -> Double, val relation: Relation)
+internal class Plot(
+    val index: Int,
+    val f: (Double) -> Double,
+    val relation: Relation,
+    /** What the line is called: y1, r1 … or the name the user chose. */
+    val name: String,
+    val color: Color,
+)
+
+/** The outcome of reading one function line. */
+private class Compiled(val f: ((Double) -> Double)?, val relation: Relation, val error: String?)
 
 internal fun short(value: Double) = NumberFormat.format(value, 6)
 
 internal fun colorOf(index: Int) = Style.graphColors[index % Style.graphColors.size]
 
-/** Turns a function line into f(x), or explains why it cannot be drawn. */
+/** Turns a function line into f(x) with its relation, or explains why it cannot be drawn. */
 private fun compile(
     line: Line,
     memories: Map<Char, Double>,
     named: Map<String, Double>,
     angle: AngleMode,
     letters: Set<Char>,
-): Pair<((Double) -> Double)?, String?> {
-    if (line.editor.isEmpty) return null to null
+    names: List<String>,
+): Compiled {
+    val style = LineStyle.of(line.tag)
+    if (line.editor.isEmpty) return Compiled(null, style.legacy, null)
     return try {
-        val code = Linearizer.code(line.editor.nodes)
-        if ('=' in code) return null to "Leave out ="
+        val (typed, code) = RelationText.split(Linearizer.code(line.editor.nodes), names)
+        val relation = typed ?: style.legacy
         val expression = ExpressionParser.parse(code, letters)
         fun context(x: Double) = EvalContext(angle, x = x, variables = memories, named = named, budget = Budget(5_000))
         // Surfaces mistakes that are only found on evaluation.
         try {
             expression.eval(context(1.0))
         } catch (e: CalcException) {
-            if (e.message?.contains("answer") == true) return null to "Ans cannot be used in graphs"
+            if (e.message?.contains("answer") == true) return Compiled(null, relation, "Ans cannot be used in graphs")
         }
         val f: (Double) -> Double = { x ->
             try {
@@ -151,12 +166,18 @@ private fun compile(
                 Double.NaN
             }
         }
-        f to null
+        Compiled(f, relation, null)
     } catch (e: CalcException) {
-        val hint = if (e.message?.startsWith("Unknown name") == true) ". For a letter, add a slider with + Function" else ""
-        null to e.message + hint
+        val hint = if (e.message?.startsWith("Unknown name") == true) ". For a letter, add a slider with + Slider" else ""
+        Compiled(null, style.legacy, e.message + hint)
     }
 }
+
+/** Names a line answers to on the left of its relation: y (or r), and its own name. */
+private fun leftNames(name: String, polar: Boolean) = listOf(if (polar) "r" else "y", name)
+
+/** The colour of line [index]: the one chosen, or the next in the usual sequence. */
+internal fun lineColor(style: LineStyle, index: Int) = style.color?.let { Color(it) } ?: colorOf(index)
 
 @Composable
 fun GraphScreen(model: AppViewModel, settings: Settings, panelHeight: Dp) {
@@ -170,9 +191,13 @@ fun GraphScreen(model: AppViewModel, settings: Settings, panelHeight: Dp) {
     val letters = tab.sliders.map { it.name }.toSet()
     // Slider values are looked up by name, like the named memories.
     val named = model.notebook.named + tab.sliders.associate { it.name.toString() to it.value }
-    val plots = remember(lines.map { it.editor.nodes to it.tag }, memories, named, letters, tab.angle) {
+    val plots = remember(lines.map { it.editor.nodes to it.tag }, memories, named, letters, tab.angle, tab.type) {
+        val polar = tab.type == GraphType.POLAR
         lines.mapIndexedNotNull { i, line ->
-            compile(line, memories, named, tab.angle, letters).first?.let { Plot(i, it, Relation.of(line.tag)) }
+            val style = LineStyle.of(line.tag)
+            val name = lineName(style, i, polar)
+            val compiled = compile(line, memories, named, tab.angle, letters, leftNames(name, polar))
+            compiled.f?.let { Plot(i, it, compiled.relation, name, lineColor(style, i)) }
         }
     }
     Column(Modifier.fillMaxSize()) {
@@ -430,7 +455,7 @@ private fun PlotView(
                 } else {
                     Numerics.integrate(areaFrom, areaTo, plot.f)
                 }
-                "Area ${if (polar) "r" else "∫y"}${plot.index + 1} from ${short(areaFrom * if (polar) unit else 1.0)} " +
+                "Area ${if (polar) "" else "∫"}${plot.name} from ${short(areaFrom * if (polar) unit else 1.0)} " +
                     "to ${short(areaTo * if (polar) unit else 1.0)} = ${short(size)}"
             } catch (e: CalcException) {
                 e.message
@@ -567,7 +592,7 @@ private fun PlotView(
                 }
                 if (!polar) shade.lineTo(px(to), py(0.0))
                 shade.close()
-                drawPath(shade, colorOf(shaded.index).copy(alpha = 0.3f))
+                drawPath(shade, shaded.color.copy(alpha = 0.3f))
             }
 
             val dashes = PathEffect.dashPathEffect(floatArrayOf(8.dp.toPx(), 6.dp.toPx()))
@@ -606,11 +631,11 @@ private fun PlotView(
                         }
                         shade.close()
                     }
-                    drawPath(shade, colorOf(plot.index).copy(alpha = 0.18f * fade))
+                    drawPath(shade, plot.color.copy(alpha = 0.18f * fade))
                 }
                 // A dashed line means the curve itself is not part of the answer.
                 drawPath(
-                    path, colorOf(plot.index).copy(alpha = fade),
+                    path, plot.color.copy(alpha = fade),
                     style = Stroke(width = 2.5.dp.toPx(), pathEffect = if (relation.strict) dashes else null),
                 )
                 if (move != null) {
@@ -624,7 +649,7 @@ private fun PlotView(
                         }
                     }
                     drawPath(
-                        copy, colorOf(plot.index),
+                        copy, plot.color,
                         style = Stroke(width = 2.5.dp.toPx(), pathEffect = if (relation.strict) dashes else null),
                     )
                 }
@@ -669,7 +694,7 @@ private fun PlotView(
                     val value = if (polar) radial(plot)(at) else plot.f(at)
                     if (value.isFinite()) {
                         val point = if (polar) Offset(px(value * cos(at)), py(value * sin(at))) else Offset(px(at), py(value))
-                        drawCircle(colorOf(plot.index), 5.dp.toPx(), point)
+                        drawCircle(plot.color, 5.dp.toPx(), point)
                     }
                     val line = if (tangent) tangentAt(at, polar, if (polar) radial(plot) else plot.f) else null
                     if (line != null) {
@@ -680,7 +705,7 @@ private fun PlotView(
                         )
                         val reach = hypot(area.width, area.height) / hypot(line.dx, line.dy)
                         drawLine(
-                            colorOf(plot.index),
+                            plot.color,
                             screen(line.x - line.dx * reach, line.y - line.dy * reach),
                             screen(line.x + line.dx * reach, line.y + line.dy * reach),
                             strokeWidth = 1.5.dp.toPx(),
@@ -699,8 +724,8 @@ private fun PlotView(
                     if (outside) null else Triple(plot, Offset(px(x), py(y)), value)
                 }.sortedBy { it.second.y }.forEach { (plot, point, value) ->
                     val label = buildAnnotatedString {
-                        withStyle(SpanStyle(color = colorOf(plot.index), fontWeight = FontWeight.Bold)) {
-                            append("${if (polar) "r" else "y"}${plot.index + 1}")
+                        withStyle(SpanStyle(color = plot.color, fontWeight = FontWeight.Bold)) {
+                            append(plot.name)
                         }
                         append(if (polar) ": (θ=${short(at * unit)}, r=${short(value)})" else ": (${short(at)}, ${short(value)})")
                         if (tangent) {
@@ -721,7 +746,7 @@ private fun PlotView(
                     if (box.bottom > size.height) box = box.translate(0f, size.height - box.bottom)
                     placed += box
                     drawRoundRect(colors.surface.copy(alpha = 0.92f), box.topLeft, box.size, CornerRadius(pad * 2))
-                    drawRoundRect(colorOf(plot.index), box.topLeft, box.size, CornerRadius(pad * 2), style = Stroke(1.5.dp.toPx()))
+                    drawRoundRect(plot.color, box.topLeft, box.size, CornerRadius(pad * 2), style = Stroke(1.5.dp.toPx()))
                     drawText(measured, topLeft = Offset(box.left + pad, box.top + pad))
                 }
             }
@@ -856,7 +881,6 @@ private fun FunctionEditor(
     val state = tab.functions
     val polar = tab.type == GraphType.POLAR
     var reopen by remember { mutableIntStateOf(0) }
-    val variable = if (polar) "r" else "y"
     var adding by remember { mutableStateOf(false) }
     var changing by remember(tab.id) { mutableStateOf<Int?>(null) }
     var sliderDialog by remember(tab.id) { mutableStateOf(false) }
@@ -868,6 +892,8 @@ private fun FunctionEditor(
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
                 state.lines.forEachIndexed { index, line ->
                     val active = index == state.active
+                    val style = LineStyle.of(line.tag)
+                    val name = lineName(style, index, polar)
                     val select = {
                         session.select(index, Cursor(emptyList(), line.editor.nodes.size))
                         reopen++
@@ -880,10 +906,10 @@ private fun FunctionEditor(
                             .padding(vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Box(Modifier.size(12.dp).background(colorOf(index), CircleShape))
-                        // Tapping the name changes =, >, <, ≤ or ≥.
+                        Box(Modifier.size(12.dp).background(lineColor(style, index), CircleShape))
+                        // Tapping the name changes it and the colour.
                         Text(
-                            " $variable${index + 1} ${Relation.of(line.tag).symbol} ",
+                            " $name: ",
                             Modifier.clickable { changing = index }.padding(vertical = 8.dp),
                             fontSize = 18.sp,
                         )
@@ -903,7 +929,7 @@ private fun FunctionEditor(
                         }
                         TextButton(onClick = { session.removeLine(index) }) { Text("✕") }
                     }
-                    compile(line, memories, named, tab.angle, letters).second?.let {
+                    compile(line, memories, named, tab.angle, letters, leftNames(name, polar)).error?.let {
                         Text(it, color = colors.error, style = MaterialTheme.typography.labelMedium)
                     }
                 }
@@ -926,7 +952,16 @@ private fun FunctionEditor(
                         }) { Text("✕") }
                     }
                 }
-                TextButton(onClick = { adding = true }, modifier = Modifier.fillMaxWidth()) { Text("+ Function") }
+                Row(Modifier.fillMaxWidth()) {
+                    TextButton(
+                        onClick = {
+                            editedSlider = null
+                            sliderDialog = true
+                        },
+                        modifier = Modifier.weight(1f),
+                    ) { Text("+ Slider") }
+                    TextButton(onClick = { adding = true }, modifier = Modifier.weight(1f)) { Text("+ Function") }
+                }
             }
             val panel = if (settings.systemKeyboard) Modifier else Modifier.height(panelHeight)
             EditorPanel(model, settings, session, if (polar) ScientificKeys.polar else ScientificKeys.graph, panel.fillMaxWidth())
@@ -935,29 +970,34 @@ private fun FunctionEditor(
     }
 
     if (adding) {
-        AddDialog(
-            "Add", variable, { adding = false },
-            onRelation = {
-                session.addLine(it.name)
-                adding = false
-                reopen++
-            },
-            onSlider = {
-                adding = false
-                editedSlider = null
-                sliderDialog = true
-            },
-        )
+        // An empty current line is reused; otherwise the new one goes right after it.
+        val newIndex = if (state.line.editor.isEmpty) state.active else state.active + 1
+        FunctionDialog(
+            title = "Add a function",
+            current = LineStyle(),
+            defaultName = lineName(LineStyle(), newIndex, polar),
+            autoColor = colorOf(newIndex),
+            confirm = "Add",
+            onDismiss = { adding = false },
+        ) { style ->
+            session.addLine(style.encode())
+            adding = false
+            reopen++
+        }
     }
     changing?.let { index ->
-        AddDialog(
-            "Function ${index + 1}", variable, { changing = null },
-            onRelation = {
-                session.setTag(index, it.name)
-                changing = null
-            },
-            onSlider = null,
-        )
+        val current = LineStyle.of(state.lines.getOrNull(index)?.tag.orEmpty())
+        FunctionDialog(
+            title = "Function ${index + 1}",
+            current = current,
+            defaultName = lineName(LineStyle(), index, polar),
+            autoColor = colorOf(index),
+            confirm = "Save",
+            onDismiss = { changing = null },
+        ) { style ->
+            session.setTag(index, style.encode())
+            changing = null
+        }
     }
     if (sliderDialog) {
         val edited = editedSlider
