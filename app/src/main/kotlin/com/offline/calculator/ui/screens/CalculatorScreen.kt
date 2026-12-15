@@ -54,6 +54,10 @@ fun CalculatorScreen(model: AppViewModel, settings: Settings, panelHeight: Dp) {
         MatrixScreen(model, settings, panelHeight)
         return
     }
+    if (model.mode == CalcMode.STATISTICS) {
+        StatisticsScreen(model, settings, panelHeight)
+        return
+    }
     var reopen by remember { mutableIntStateOf(0) }
     val showKeys = !settings.systemKeyboard
     val session = model.calculator

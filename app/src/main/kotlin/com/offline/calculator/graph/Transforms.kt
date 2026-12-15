@@ -1,0 +1,125 @@
+package com.offline.calculator.graph
+
+import com.offline.calculator.calc.Line
+import java.math.BigDecimal
+import java.math.MathContext
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
+
+/** A point the user typed in. Points are named A, B, C … in the order they are listed. */
+data class GraphPoint(val x: Double, val y: Double)
+
+fun pointName(index: Int): String = if (index < 26) "${'A' + index}" else "P${index + 1}"
+
+enum class TransformKind(val label: String, val fields: List<String>) {
+    MOVE_BY("Move by", listOf("Right by", "Up by")),
+    MOVE_TO("Move to", listOf("x", "y")),
+    SIZE("Resize", listOf("Times as big", "Centre x", "Centre y")),
+    ROTATE("Rotate", listOf("Angle (anticlockwise)", "Centre x", "Centre y")),
+    FLIP_X("Flip over x-axis", emptyList()),
+    FLIP_Y("Flip over y-axis", emptyList()),
+    FLIP_DIAGONAL("Flip over y = x", emptyList()),
+}
+
+/** What a transformation acts on: a function's position in the list, or all the points. */
+const val TRANSFORM_POINTS = -1
+
+/** [a], [b] and [c] are the kind's fields in order; angles are stored in radians. */
+data class Transform(
+    val target: Int,
+    val kind: TransformKind,
+    val a: Double = 0.0,
+    val b: Double = 0.0,
+    val c: Double = 0.0,
+)
+
+object Transforms {
+    /**
+     * Applies [steps] in order. [anchor] is the spot "Move to" places at the new position:
+     * the middle of the points, or the origin of a function.
+     */
+    fun mapper(steps: List<Transform>, anchor: GraphPoint): (GraphPoint) -> GraphPoint {
+        var current = anchor
+        val moves = steps.map { step ->
+            val from = current
+            val move: (GraphPoint) -> GraphPoint = { p -> one(step, p, from) }
+            current = move(current)
+            move
+        }
+        return { point -> moves.fold(point) { p, move -> move(p) } }
+    }
+
+    private fun one(step: Transform, p: GraphPoint, anchor: GraphPoint): GraphPoint = when (step.kind) {
+        TransformKind.MOVE_BY -> GraphPoint(p.x + step.a, p.y + step.b)
+        TransformKind.MOVE_TO -> GraphPoint(p.x + step.a - anchor.x, p.y + step.b - anchor.y)
+        TransformKind.SIZE -> GraphPoint(step.b + (p.x - step.b) * step.a, step.c + (p.y - step.c) * step.a)
+        TransformKind.ROTATE -> {
+            val dx = p.x - step.b
+            val dy = p.y - step.c
+            GraphPoint(step.b + dx * cos(step.a) - dy * sin(step.a), step.c + dx * sin(step.a) + dy * cos(step.a))
+        }
+        TransformKind.FLIP_X -> GraphPoint(p.x, -p.y)
+        TransformKind.FLIP_Y -> GraphPoint(-p.x, p.y)
+        TransformKind.FLIP_DIAGONAL -> GraphPoint(p.y, p.x)
+    }
+
+    fun middle(points: List<GraphPoint>) =
+        if (points.isEmpty()) GraphPoint(0.0, 0.0)
+        else GraphPoint(points.sumOf { it.x } / points.size, points.sumOf { it.y } / points.size)
+
+    /** The transformed copies of [points]; empty when nothing acts on them. */
+    fun points(points: List<GraphPoint>, transforms: List<Transform>): List<GraphPoint> {
+        val steps = transforms.filter { it.target == TRANSFORM_POINTS }
+        return if (steps.isEmpty()) emptyList() else points.map(mapper(steps, middle(points)))
+    }
+
+    /**
+     * The box of the untransformed plane that [move] carries onto [area], so a moved curve is
+     * sampled wherever it can show up. Gives [area] itself when the move cannot be undone.
+     */
+    fun preimage(move: (GraphPoint) -> GraphPoint, area: Viewport): Viewport {
+        // The moves are all straight-line ones, so three points describe them completely.
+        val origin = move(GraphPoint(0.0, 0.0))
+        val right = move(GraphPoint(1.0, 0.0))
+        val up = move(GraphPoint(0.0, 1.0))
+        val a = right.x - origin.x
+        val b = up.x - origin.x
+        val c = right.y - origin.y
+        val d = up.y - origin.y
+        val determinant = a * d - b * c
+        if (!determinant.isFinite() || abs(determinant) < 1e-12) return area
+        val corners = listOf(area.xMin, area.xMax).flatMap { x ->
+            listOf(area.yMin, area.yMax).map { y ->
+                val dx = x - origin.x
+                val dy = y - origin.y
+                GraphPoint((d * dx - b * dy) / determinant, (a * dy - c * dx) / determinant)
+            }
+        }
+        return Viewport(corners.minOf { it.x }, corners.maxOf { it.x }, corners.minOf { it.y }, corners.maxOf { it.y })
+    }
+
+    /**
+     * Keeps transformations attached to their functions when lines are added or removed,
+     * whether by the ✕ button, DEL, CLR or undo. Untouched lines are the same objects.
+     */
+    fun follow(transforms: List<Transform>, before: List<Line>, after: List<Line>): List<Transform> =
+        transforms.mapNotNull { transform ->
+            val old = before.getOrNull(transform.target) ?: return@mapNotNull transform
+            val moved = after.indexOfFirst { it === old }
+            when {
+                moved >= 0 -> transform.copy(target = moved)
+                // Edited where it stands; an emptied line counts as removed.
+                after.size == before.size && !after[transform.target].editor.isEmpty -> transform
+                else -> null
+            }
+        }
+}
+
+/** The multiple of [step] nearest to [value]; tapping the plot lands only on these. */
+fun snap(value: Double, step: Double?): Double {
+    if (step == null || step <= 0 || !value.isFinite()) return value
+    val times = Math.rint(value / step)
+    // Rounding removes noise such as 0.30000000000000004.
+    return BigDecimal(times * step).round(MathContext(12)).toDouble() + 0.0
+}

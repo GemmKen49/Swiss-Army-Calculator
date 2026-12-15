@@ -16,8 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -34,7 +32,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -48,6 +45,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.PathFillType
@@ -81,12 +79,16 @@ import com.offline.calculator.engine.ExpressionParser
 import com.offline.calculator.engine.NumberFormat
 import com.offline.calculator.engine.Numerics
 import com.offline.calculator.graph.GraphMath
+import com.offline.calculator.graph.GraphPoint
 import com.offline.calculator.graph.GraphSlider
 import com.offline.calculator.graph.GraphTab
 import com.offline.calculator.graph.GraphType
 import com.offline.calculator.graph.Relation
+import com.offline.calculator.graph.Transforms
 import com.offline.calculator.graph.Viewport
 import com.offline.calculator.graph.middleTruncate
+import com.offline.calculator.graph.pointName
+import com.offline.calculator.graph.snap
 import com.offline.calculator.graph.visibleArea
 import com.offline.calculator.mathedit.Cursor
 import com.offline.calculator.mathedit.Linearizer
@@ -108,21 +110,19 @@ import kotlin.math.hypot
 import kotlin.math.log10
 import kotlin.math.pow
 import kotlin.math.sin
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 private enum class GraphMode(val label: String) {
-    PLOT("Plot"), EDIT("Functions"), POINTS("Key points"), TABLE("Table"), SETUP("Display")
+    PLOT("Plot"), EDIT("Functions"), SHAPES("Points"), KEYS("Key points"), TABLE("Table"), SETUP("Display")
 }
 
 private enum class AxisScale(val label: String) { EVEN("Even 1 : 1"), CUSTOM("Custom"), STRETCH("Stretch to fit") }
 
-private class Plot(val index: Int, val f: (Double) -> Double, val relation: Relation)
+internal class Plot(val index: Int, val f: (Double) -> Double, val relation: Relation)
 
-private fun short(value: Double) = NumberFormat.format(value, 6)
+internal fun short(value: Double) = NumberFormat.format(value, 6)
 
-private fun colorOf(index: Int) = Style.graphColors[index % Style.graphColors.size]
+internal fun colorOf(index: Int) = Style.graphColors[index % Style.graphColors.size]
 
 /** Turns a function line into f(x), or explains why it cannot be drawn. */
 private fun compile(
@@ -188,8 +188,9 @@ fun GraphScreen(model: AppViewModel, settings: Settings, panelHeight: Dp) {
             when (mode) {
                 GraphMode.PLOT -> PlotView(model, settings, tab, plots, body)
                 GraphMode.EDIT -> FunctionEditor(model, settings, tab, memories, named, panelHeight, body)
-                GraphMode.POINTS -> PointList(tab, plots, body)
-                GraphMode.TABLE -> ValueTable(tab, plots, body)
+                GraphMode.SHAPES -> ShapesPage(model, tab, plots, body)
+                GraphMode.KEYS -> KeyPointsPage(tab, plots, body)
+                GraphMode.TABLE -> TablePage(model, tab, plots, body)
                 GraphMode.SETUP -> Box(body) {
                     SetupPage(tab, "Apply") { next ->
                         model.updateTab(tab.id) { next }
@@ -259,6 +260,7 @@ private fun SetupPage(tab: GraphTab, button: String, onDone: (GraphTab) -> Unit)
     var yMax by rememberSaveable(tab.id) { mutableStateOf(text(tab.bounds.yMax)) }
     var xStep by rememberSaveable(tab.id) { mutableStateOf(text(tab.xStep)) }
     var yStep by rememberSaveable(tab.id) { mutableStateOf(text(tab.yStep)) }
+    var tapStep by rememberSaveable(tab.id) { mutableStateOf(text(tab.traceStep)) }
     var radius by rememberSaveable(tab.id) { mutableStateOf(text(tab.bounds.xMax)) }
     // θ is stored in radians and shown in the tab's angle unit.
     val unit = tab.angle.perRadian
@@ -294,7 +296,7 @@ private fun SetupPage(tab: GraphTab, button: String, onDone: (GraphTab) -> Unit)
     val up = number(ratioY)?.takeIf { it > 0 }
     val custom = if (across != null && up != null) (across / up).takeIf { it in 0.001..1000.0 } else null
     val angles = !polar || (thetaFrom != null && thetaTo != null && thetaTo > thetaFrom && thetaTo - thetaFrom <= 200 * PI)
-    val steps = !badStep(xStep) && (polar || !badStep(yStep))
+    val steps = !badStep(xStep) && !badStep(tapStep) && (polar || !badStep(yStep))
 
     @Composable
     fun Field(label: String, value: String, error: Boolean, modifier: Modifier, onChange: (String) -> Unit) {
@@ -346,6 +348,10 @@ private fun SetupPage(tab: GraphTab, button: String, onDone: (GraphTab) -> Unit)
                 Field("y grid step (auto)", yStep, badStep(yStep), Modifier.weight(1f)) { yStep = it }
             }
         }
+        Field(
+            if (polar) "Tap step for θ (blank = free)" else "Tap step for x (blank = free)",
+            tapStep, badStep(tapStep), Modifier.fillMaxWidth(),
+        ) { tapStep = it }
         Text("Axis scale (x : y)", style = MaterialTheme.typography.titleMedium)
         ChoiceRow(AxisScale.entries, scale, { it.label }, { scale = it })
         if (scale == AxisScale.CUSTOM) {
@@ -366,6 +372,7 @@ private fun SetupPage(tab: GraphTab, button: String, onDone: (GraphTab) -> Unit)
                             view = range,
                             xStep = step(xStep),
                             yStep = if (polar) null else step(yStep),
+                            traceStep = step(tapStep),
                             thetaFrom = thetaFrom ?: tab.thetaFrom,
                             thetaTo = thetaTo ?: tab.thetaTo,
                             ratio = when (scale) {
@@ -408,6 +415,7 @@ private fun PlotView(
     var tangent by rememberSaveable(tab.id) { mutableStateOf(false) }
     var slidersOpen by rememberSaveable(tab.id) { mutableStateOf(true) }
     var askArea by remember { mutableStateOf(false) }
+    var askLock by remember { mutableStateOf(false) }
     var areaPlot by rememberSaveable(tab.id) { mutableIntStateOf(-1) }
     var areaFrom by rememberSaveable(tab.id) { mutableStateOf(0.0) }
     var areaTo by rememberSaveable(tab.id) { mutableStateOf(1.0) }
@@ -453,9 +461,11 @@ private fun PlotView(
                         trace = if (latest.type == GraphType.POLAR) {
                             var angle = atan2(y, x)
                             while (angle < latest.thetaFrom) angle += 2 * PI
-                            angle
+                            // The step is in the unit on screen, so snap there.
+                            val perRadian = latest.angle.perRadian
+                            snap(angle * perRadian, latest.traceStep) / perRadian
                         } else {
-                            x
+                            snap(x, latest.traceStep)
                         }
                     }
                 }
@@ -464,16 +474,20 @@ private fun PlotView(
                         // Read from the model, which is up to date even between frames.
                         val current = model.book.tabs.firstOrNull { it.id == tab.id } ?: return@detectTransformGestures
                         val area = area(current, current.view, size.width.toFloat(), size.height.toFloat())
-                        val dx = -pan.x.toDouble() * area.width / size.width
-                        val dy = pan.y.toDouble() * area.height / size.height
+                        val dx = if (current.lockX) 0.0 else -pan.x.toDouble() * area.width / size.width
+                        val dy = if (current.lockY) 0.0 else pan.y.toDouble() * area.height / size.height
                         val moved = Viewport(
                             current.view.xMin + dx, current.view.xMax + dx,
                             current.view.yMin + dy, current.view.yMax + dy,
                         )
                         val shown = area(current, moved, size.width.toFloat(), size.height.toFloat())
-                        val focusX = shown.xMin + shown.width * centroid.x / size.width
-                        val focusY = shown.yMax - shown.height * centroid.y / size.height
-                        model.updateTab(tab.id) { it.copy(view = moved.zoom(zoom.toDouble(), focusX, focusY)) }
+                        // Zooming about the centre keeps a locked direction from drifting.
+                        val focusX = if (current.lockX) (shown.xMin + shown.xMax) / 2
+                        else shown.xMin + shown.width * centroid.x / size.width
+                        val focusY = if (current.lockY) (shown.yMin + shown.yMax) / 2
+                        else shown.yMax - shown.height * centroid.y / size.height
+                        val factor = if (current.lockZoom) 1.0 else zoom.toDouble()
+                        model.updateTab(tab.id) { it.copy(view = moved.zoom(factor, focusX, focusY)) }
                     }
                 },
         ) {
@@ -552,6 +566,10 @@ private fun PlotView(
 
             val dashes = PathEffect.dashPathEffect(floatArrayOf(8.dp.toPx(), 6.dp.toPx()))
             plots.forEach { plot ->
+                val changes = tab.transforms.filter { it.target == plot.index }
+                val move = if (changes.isEmpty()) null else Transforms.mapper(changes, GraphPoint(0.0, 0.0))
+                // The original stays faintly visible behind its transformed copy.
+                val fade = if (move == null) 1f else 0.35f
                 val path = Path()
                 val segments = if (polar) GraphMath.polar(tab.thetaFrom, tab.thetaTo, f = radial(plot))
                 else GraphMath.segments(area, f = plot.f)
@@ -582,14 +600,52 @@ private fun PlotView(
                         }
                         shade.close()
                     }
-                    drawPath(shade, colorOf(plot.index).copy(alpha = 0.18f))
+                    drawPath(shade, colorOf(plot.index).copy(alpha = 0.18f * fade))
                 }
                 // A dashed line means the curve itself is not part of the answer.
                 drawPath(
-                    path, colorOf(plot.index),
+                    path, colorOf(plot.index).copy(alpha = fade),
                     style = Stroke(width = 2.5.dp.toPx(), pathEffect = if (relation.strict) dashes else null),
                 )
+                if (move != null) {
+                    val source = if (polar) segments
+                    else GraphMath.segments(Transforms.preimage(move, area), 1600, plot.f)
+                    val copy = Path()
+                    source.forEach { segment ->
+                        segment.forEachIndexed { i, point ->
+                            val moved = move(GraphPoint(point.x, point.y))
+                            if (i == 0) copy.moveTo(px(moved.x), py(moved.y)) else copy.lineTo(px(moved.x), py(moved.y))
+                        }
+                    }
+                    drawPath(
+                        copy, colorOf(plot.index),
+                        style = Stroke(width = 2.5.dp.toPx(), pathEffect = if (relation.strict) dashes else null),
+                    )
+                }
             }
+
+            /** Dots with their names; points outside the view are left out. */
+            fun dots(points: List<GraphPoint>, mark: String, color: Color) {
+                points.forEachIndexed { i, point ->
+                    if (point.x < area.xMin || point.x > area.xMax || point.y < area.yMin || point.y > area.yMax) {
+                        return@forEachIndexed
+                    }
+                    val at = Offset(px(point.x), py(point.y))
+                    drawCircle(color, 5.dp.toPx(), at)
+                    val text = "${pointName(i)}$mark (${short(point.x)}, ${short(point.y)})"
+                    val measured = measurer.measure(text, TextStyle(color = color, fontSize = 11.sp))
+                    drawText(
+                        measured,
+                        topLeft = Offset(
+                            (at.x + 6.dp.toPx()).coerceAtMost((size.width - measured.size.width).coerceAtLeast(0f)),
+                            (at.y - measured.size.height - 2.dp.toPx()).coerceAtLeast(0f),
+                        ),
+                    )
+                }
+            }
+            val moved = Transforms.points(tab.points, tab.transforms)
+            dots(tab.points, "", if (moved.isEmpty()) colors.onSurface else colors.onSurface.copy(alpha = 0.35f))
+            dots(moved, "′", colors.tertiary)
 
             trace?.let { at ->
                 if (polar) {
@@ -679,17 +735,23 @@ private fun PlotView(
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val centreX = (view.xMin + view.xMax) / 2
             val centreY = (view.yMin + view.yMax) / 2
-            IconKey(R.drawable.ic_zoom_in, "Zoom in", settings) {
+            IconKey(R.drawable.ic_zoom_in, "Zoom in", settings, enabled = !tab.lockZoom) {
                 model.updateTab(tab.id) { it.copy(view = view.zoom(1.5, centreX, centreY)) }
             }
-            IconKey(R.drawable.ic_zoom_out, "Zoom out", settings) {
+            IconKey(R.drawable.ic_zoom_out, "Zoom out", settings, enabled = !tab.lockZoom) {
                 model.updateTab(tab.id) { it.copy(view = view.zoom(1 / 1.5, centreX, centreY)) }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                // DRG: degrees, radians, gradians.
-                IconKey(R.drawable.ic_angle, "Change angle unit", settings) {
-                    val next = AngleMode.entries[(tab.angle.ordinal + 1) % AngleMode.entries.size]
-                    model.updateTab(tab.id) { it.copy(angle = next) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    IconKey(
+                        R.drawable.ic_lock, "Lock and centre the view", settings,
+                        selected = tab.lockX || tab.lockY || tab.lockZoom,
+                    ) { askLock = true }
+                    // DRG: degrees, radians, gradians.
+                    IconKey(R.drawable.ic_angle, "Change angle unit", settings) {
+                        val next = AngleMode.entries[(tab.angle.ordinal + 1) % AngleMode.entries.size]
+                        model.updateTab(tab.id) { it.copy(angle = next) }
+                    }
                 }
                 IconKey(R.drawable.ic_reset, "Reset view", settings) {
                     model.updateTab(tab.id) { it.copy(view = it.bounds) }
@@ -698,6 +760,12 @@ private fun PlotView(
             }
         }
       }
+        if (askLock) {
+            LockDialog(tab, { askLock = false }) { next ->
+                model.updateTab(tab.id) { next }
+                askLock = false
+            }
+        }
         if (askArea && plots.isNotEmpty()) {
             AreaDialog(
                 plots.map { it.index }, polar, if (polar) unit else 1.0,
@@ -729,7 +797,8 @@ private fun PlotView(
             )
         }
         if (tangent && trace == null) Text("Tap the plot to place the tangent.", style = MaterialTheme.typography.labelMedium)
-        Text("Tap to trace · drag to move · pinch to zoom · ${tab.angle.name}", style = MaterialTheme.typography.labelSmall)
+        val steps = tab.traceStep?.let { " in steps of ${short(it)}" }.orEmpty()
+        Text("Tap to trace$steps · drag to move · pinch to zoom · ${tab.angle.name}", style = MaterialTheme.typography.labelSmall)
     }
 }
 
@@ -901,111 +970,6 @@ private fun FunctionEditor(
                 current.copy(sliders = next)
             }
             sliderDialog = false
-        }
-    }
-}
-
-@Composable
-private fun PointList(tab: GraphTab, plots: List<Plot>, modifier: Modifier) {
-    val polar = tab.type == GraphType.POLAR
-    val from = if (polar) tab.thetaFrom else tab.view.xMin
-    val to = if (polar) tab.thetaTo else tab.view.xMax
-    // Radial searches run in radians and are reported in the tab's unit.
-    val unit = if (polar) tab.angle.perRadian else 1.0
-    val lines by produceState<List<String>?>(null, plots, from, to, unit) {
-        value = null
-        value = withContext(Dispatchers.Default) {
-            val y = if (polar) "r" else "y"
-            fun search(plot: Plot): (Double) -> Double = { value -> plot.f(value * unit) }
-            buildList {
-                plots.forEach { plot ->
-                    val roots = GraphMath.roots(from, to, f = search(plot))
-                    add("$y${plot.index + 1} = 0 at: " + if (roots.isEmpty()) "none" else roots.joinToString { short(it * unit) })
-                    listOf("minimum" to false, "maximum" to true).forEach { (name, maximum) ->
-                        val points = GraphMath.extrema(from, to, maximum, f = search(plot))
-                        add("$y${plot.index + 1} $name at: " + if (points.isEmpty()) "none" else points.joinToString {
-                            if (polar) "(θ=${short(it.x * unit)}, r=${short(it.y)})" else "(${short(it.x)}, ${short(it.y)})"
-                        })
-                    }
-                }
-                for (i in plots.indices) {
-                    for (j in i + 1 until plots.size) {
-                        val points = GraphMath.intersections(from, to, search(plots[i]), search(plots[j]))
-                        val name = "$y${plots[i].index + 1} and $y${plots[j].index + 1}"
-                        add("$name meet at: " + if (points.isEmpty()) "none" else points.joinToString {
-                            if (polar) "(θ=${short(it.x * unit)}, r=${short(it.y)})" else "(${short(it.x)}, ${short(it.y)})"
-                        })
-                    }
-                }
-            }
-        }
-    }
-    LazyColumn(modifier) {
-        item {
-            Text(
-                if (polar) "Searching θ from ${short(from * unit)} to ${short(to * unit)}."
-                else "Searching x from ${short(from)} to ${short(to)}. Move or zoom the plot to change the range.",
-                style = MaterialTheme.typography.labelMedium,
-            )
-        }
-        items(lines ?: listOf("Calculating…")) {
-            Sideways(Modifier.fillMaxWidth().padding(vertical = 8.dp)) { Text(it, maxLines = 1, softWrap = false) }
-        }
-    }
-}
-
-@Composable
-private fun ValueTable(tab: GraphTab, plots: List<Plot>, modifier: Modifier) {
-    var selected by rememberSaveable(tab.id) { mutableIntStateOf(0) }
-    val polar = tab.type == GraphType.POLAR
-    var startText by rememberSaveable(tab.id) { mutableStateOf(if (polar) "0" else "-5") }
-    val polarStep = when (tab.angle) { AngleMode.DEG -> "30"; AngleMode.RAD -> "π÷6"; AngleMode.GRA -> "50" }
-    var stepText by rememberSaveable(tab.id, tab.angle) { mutableStateOf(if (polar) polarStep else "1") }
-    var count by rememberSaveable(tab.id) { mutableIntStateOf(21) }
-    val plot = plots.firstOrNull { it.index == selected } ?: plots.firstOrNull()
-    if (plot == null) {
-        Text("Add a function first.", modifier)
-        return
-    }
-    val start = runCatching { ExpressionParser.evaluate(startText) }.getOrNull()
-    val step = runCatching { ExpressionParser.evaluate(stepText) }.getOrNull()
-    val y = if (polar) "r" else "y"
-
-    Column(modifier) {
-        ChoiceRow(plots, plot, { "$y${it.index + 1}" }, { selected = it.index })
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
-                value = startText,
-                onValueChange = { startText = it },
-                label = { Text("Start") },
-                isError = start == null,
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
-                modifier = Modifier.weight(1f),
-            )
-            OutlinedTextField(
-                value = stepText,
-                onValueChange = { stepText = it },
-                label = { Text("Step") },
-                isError = step == null,
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
-                modifier = Modifier.weight(1f),
-            )
-        }
-        if (start == null || step == null) return@Column
-        LazyColumn(Modifier.weight(1f)) {
-            items((0 until count).toList()) { i ->
-                val x = start + step * i
-                val value = plot.f(x)
-                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-                    Sideways(Modifier.weight(1f)) { Text(NumberFormat.format(x, 10), maxLines = 1, softWrap = false) }
-                    Sideways(Modifier.weight(1f)) {
-                        Text(if (value.isFinite()) NumberFormat.format(value, 10) else "undefined", maxLines = 1, softWrap = false)
-                    }
-                }
-            }
-            item { TextButton(onClick = { count += 20 }, enabled = count < 500) { Text("Show more") } }
         }
     }
 }

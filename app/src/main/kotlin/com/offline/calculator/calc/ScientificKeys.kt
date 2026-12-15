@@ -6,7 +6,7 @@ import com.offline.calculator.mathedit.Node
 enum class MenuKind { CONSTANTS, CONVERSIONS, ANGLES, CLEAR, MODE }
 
 /** What the Calculate tab does; SHIFT AC chooses. */
-enum class CalcMode(val label: String) { DEFAULT("Calculator"), EQUATION("Equation solver"), MATRIX("Matrices") }
+enum class CalcMode(val label: String) { DEFAULT("Calculator"), EQUATION("Equation solver"), MATRIX("Matrices"), STATISTICS("Statistics") }
 
 /** Everything a key can do. */
 sealed interface Cmd {
@@ -114,6 +114,17 @@ object ScientificKeys {
                 "Ans" -> SciKey("(", type("("), tone = Tone.NUMBER)
                 "=" -> SciKey(")", type(")"), tone = Tone.NUMBER)
                 else -> key.copy(shiftLabel = "", shift = null)
+            }
+        }
+    }
+
+    /** For typing a list of numbers: a comma and "=" where the converter has brackets. */
+    val statistics: List<List<SciKey>> = converter.map { row ->
+        row.map { key ->
+            when (key.label) {
+                "(" -> SciKey(",", type(","), tone = Tone.NUMBER)
+                ")" -> SciKey("=", Cmd.Equals, tone = Tone.EQUALS)
+                else -> key
             }
         }
     }

@@ -118,7 +118,7 @@ class SessionTest {
         val book = GraphBook().update(1) { it.copy(angle = AngleMode.DEG, ratio = null) }
         assertEquals(book, GraphCodec.decode(GraphCodec.encode(book)))
         // A tab saved by the previous version still opens.
-        val old = GraphCodec.encode(book).split('\u0012').dropLast(3).joinToString("\u0012")
+        val old = GraphCodec.encode(book).split('\u0012').dropLast(8).joinToString("\u0012")
         val opened = GraphCodec.decode(old)!!.tab
         assertEquals(AngleMode.RAD, opened.angle)
         assertEquals(1.0, opened.ratio!!, 0.0)

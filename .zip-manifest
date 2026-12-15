@@ -19,6 +19,7 @@ app/src/main/kotlin/com/offline/calculator/engine/NumberFormat.kt
 app/src/main/kotlin/com/offline/calculator/engine/Numerics.kt
 app/src/main/kotlin/com/offline/calculator/graph/GraphMath.kt
 app/src/main/kotlin/com/offline/calculator/graph/GraphTabs.kt
+app/src/main/kotlin/com/offline/calculator/graph/Transforms.kt
 app/src/main/kotlin/com/offline/calculator/mathedit/Editor.kt
 app/src/main/kotlin/com/offline/calculator/mathedit/MathCode.kt
 app/src/main/kotlin/com/offline/calculator/mathedit/MathLayout.kt
@@ -27,6 +28,7 @@ app/src/main/kotlin/com/offline/calculator/matrix/Matrices.kt
 app/src/main/kotlin/com/offline/calculator/matrix/MatrixState.kt
 app/src/main/kotlin/com/offline/calculator/solver/SolverForm.kt
 app/src/main/kotlin/com/offline/calculator/solver/Solvers.kt
+app/src/main/kotlin/com/offline/calculator/stats/Statistics.kt
 app/src/main/kotlin/com/offline/calculator/ui/CalculatorApp.kt
 app/src/main/kotlin/com/offline/calculator/ui/common/Components.kt
 app/src/main/kotlin/com/offline/calculator/ui/common/EditorPanel.kt
@@ -38,15 +40,18 @@ app/src/main/kotlin/com/offline/calculator/ui/common/KeypadField.kt
 app/src/main/kotlin/com/offline/calculator/ui/common/MathView.kt
 app/src/main/kotlin/com/offline/calculator/ui/common/QuestionDialog.kt
 app/src/main/kotlin/com/offline/calculator/ui/common/ScientificKeypad.kt
+app/src/main/kotlin/com/offline/calculator/ui/common/Sections.kt
 app/src/main/kotlin/com/offline/calculator/ui/common/Sideways.kt
 app/src/main/kotlin/com/offline/calculator/ui/screens/CalculatorScreen.kt
 app/src/main/kotlin/com/offline/calculator/ui/screens/ConverterScreen.kt
 app/src/main/kotlin/com/offline/calculator/ui/screens/EquationScreen.kt
+app/src/main/kotlin/com/offline/calculator/ui/screens/GraphPages.kt
 app/src/main/kotlin/com/offline/calculator/ui/screens/GraphScreen.kt
 app/src/main/kotlin/com/offline/calculator/ui/screens/HistoryScreen.kt
 app/src/main/kotlin/com/offline/calculator/ui/screens/MatrixScreen.kt
 app/src/main/kotlin/com/offline/calculator/ui/screens/PlotTools.kt
 app/src/main/kotlin/com/offline/calculator/ui/screens/SettingsScreen.kt
+app/src/main/kotlin/com/offline/calculator/ui/screens/StatisticsScreen.kt
 app/src/main/kotlin/com/offline/calculator/ui/theme/Style.kt
 app/src/main/kotlin/com/offline/calculator/ui/theme/Theme.kt
 app/src/main/res/drawable/ic_angle.xml
@@ -55,6 +60,7 @@ app/src/main/res/drawable/ic_back.xml
 app/src/main/res/drawable/ic_history.xml
 app/src/main/res/drawable/ic_keyboard.xml
 app/src/main/res/drawable/ic_launcher_foreground.xml
+app/src/main/res/drawable/ic_lock.xml
 app/src/main/res/drawable/ic_redo.xml
 app/src/main/res/drawable/ic_reset.xml
 app/src/main/res/drawable/ic_save.xml
@@ -75,6 +81,7 @@ app/src/test/kotlin/com/offline/calculator/MatrixTest.kt
 app/src/test/kotlin/com/offline/calculator/ModesTest.kt
 app/src/test/kotlin/com/offline/calculator/NotebookTest.kt
 app/src/test/kotlin/com/offline/calculator/SessionTest.kt
+app/src/test/kotlin/com/offline/calculator/StatisticsTest.kt
 build.gradle.kts
 gradle.properties
 gradle/wrapper/gradle-wrapper.jar

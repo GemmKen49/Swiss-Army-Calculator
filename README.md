@@ -40,7 +40,7 @@ Theme, colour, button shape, spacing and text size can also be changed in the ap
 - ∫, d/dx and Σ use `X`. Set the angle unit to RAD for calculus with trigonometry.
 - SOLVE (SHIFT CALC) solves for `X`. CALC asks for each memory's value.
 - STO and RCL ask which memory to use.
-- Not included: matrix, vector, statistics, complex and base-N modes.
+- Not included: vector and complex-number modes.
 
 ## Graphs
 Each tab keeps its own name, type (standard or radial), ranges, grid steps and functions.
@@ -49,14 +49,15 @@ The axis scale is even (1 : 1) by default; it can be a custom x : y ratio or str
 The angle button on the plot switches that tab between DEG, RAD and GRA.
 
 ## Notes
-- Graphs always use radians; the DEG/RAD switch applies to the calculator.
+- Each graph tab has its own angle unit, separate from the calculator's.
 - `200+10%` gives 220. `E` means scientific notation (`1.5E3`); `e` is the constant.
 - Signing: keep a private backup of your keystore values. Without the same key,
   Android will not install an update over the existing app.
 
 ## Modes, memories and number bases
 - SHIFT AC chooses the mode: Calculator, Equation solver (polynomials to degree 6, 2–3 simultaneous
-  equations, or any equation in x) or Matrices (A, B, C up to 4×4: + − ×, powers, det, inverse, transpose).
+  equations, or any equation in x) Matrices (A, B, C up to 4×4: + − ×, powers, det, inverse, transpose)
+  or Statistics (one list: results and quartiles, histogram, box plot, scatter; normal and binomial probability).
 - SHIFT RCL (STO) keeps a value under a name of up to 3 characters; RCL lists what is stored.
 - ENG opens a wheel to choose the power of ten.
 - Converter → Operations: bases 2–36 with + − × ÷, remainder, AND, OR, XOR, NOT and shifts (whole numbers).
@@ -65,3 +66,13 @@ The angle button on the plot switches that tab between DEG, RAD and GRA.
 Tangent line and area shading (buttons at the bottom left of the plot), sliders you add (any free letter or symbol, with its own range and step),
 inequalities (+ Function, or tap a function's name), labels beside traced points,
 minimum and maximum under "Key points", and save as image (Pictures/Calculator).
+
+## Points, transformations, tables and view locks
+- **Points** (graph page): add points by typing x and y; they show as dots named A, B, C …
+- **Transformations**: move by, move to, resize, rotate or flip the points or one function. The original stays
+  faded. Tracing, key points and the function tables use the original function.
+- **Table**: tables lie sideways. "+ Add table" offers all functions together, points, changes between steps
+  and an inequality check.
+- **Display > Tap step** makes taps on the plot land only on multiples of the step.
+- The lock button on the plot locks sideways movement, up and down movement or zoom, and sets the centre.
+- Statistics > Plot on graph adds the list to the current graph as points (position, value), first 100.

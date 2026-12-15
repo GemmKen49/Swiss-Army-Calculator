@@ -22,7 +22,9 @@ import com.offline.calculator.data.HistoryEntry
 import com.offline.calculator.data.Settings
 import com.offline.calculator.engine.AngleMode
 import com.offline.calculator.engine.CalcException
+import com.offline.calculator.engine.ExpressionParser
 import com.offline.calculator.engine.NumberFormat
+import com.offline.calculator.graph.Transforms
 import com.offline.calculator.graph.GraphBook
 import com.offline.calculator.graph.GraphCodec
 import com.offline.calculator.graph.GraphTab
@@ -181,6 +183,52 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         editMatrices(matrices.withGrid(grid, index).copy(selected = index))
     }
 
+    var statistics by mutableStateOf<List<Double>>(emptyList())
+        private set
+    /** The numbers being typed, not yet added to the list. */
+    var statisticsInput by mutableStateOf(TextFieldValue(""))
+    var statisticsError by mutableStateOf<String?>(null)
+        private set
+    private val statisticsUndo = UndoStack<List<Double>>()
+    private var statisticsSave: Job? = null
+    val canUndoStatistics get() = statistics.let { statisticsUndo.canUndo }
+    val canRedoStatistics get() = statistics.let { statisticsUndo.canRedo }
+
+    /** Adds what has been typed: numbers or calculations separated by commas or spaces. */
+    fun addStatistics() {
+        val parts = statisticsInput.text.split(',', ';', ' ', '\n').filter { it.isNotBlank() }
+        if (parts.isEmpty()) return
+        val values = parts.map { part -> runCatching { ExpressionParser.evaluate(part) }.getOrNull()?.takeIf { it.isFinite() } }
+        val bad = values.indexOf(null)
+        statisticsError = when {
+            bad >= 0 -> "${parts[bad]} is not a number"
+            statistics.size + values.size > 5000 -> "A list holds up to 5000 values"
+            else -> null
+        }
+        if (statisticsError != null) return
+        editStatistics(statistics + values.filterNotNull())
+        statisticsInput = TextFieldValue("")
+    }
+
+    fun editStatistics(next: List<Double>) {
+        if (next == statistics) return
+        statisticsUndo.remember(statistics)
+        keepStatistics(next)
+    }
+
+    fun undoStatistics() = statisticsUndo.undo(statistics)?.let(::keepStatistics)
+
+    fun redoStatistics() = statisticsUndo.redo(statistics)?.let(::keepStatistics)
+
+    private fun keepStatistics(next: List<Double>) {
+        statistics = next
+        statisticsSave?.cancel()
+        statisticsSave = viewModelScope.launch {
+            delay(400)
+            store.saveStatistics(next.joinToString(","))
+        }
+    }
+
     var converterUnits by mutableStateOf(ConverterUnits())
         private set
     var converterField by mutableStateOf(TextFieldValue("1", TextRange(1)))
@@ -224,6 +272,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             book = GraphCodec.decode(store.graphs.first()) ?: firstBook(store.functions.first())
             equations = equations.copy(variables = notebook.variables, named = notebook.named)
             matrices = MatrixState.decode(store.matrices.first())
+            statistics = store.statistics.first().split(',').mapNotNull { it.toDoubleOrNull() }
         }
     }
 
@@ -242,7 +291,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun graphSession(id: Int): EditorSession = graphSessions.getOrPut(id) {
         EditorSession(
             read = { book.tabs.firstOrNull { it.id == id }?.functions ?: Notebook() },
-            write = { next -> updateTab(id) { it.copy(functions = next) } },
+            write = { next ->
+                updateTab(id) {
+                    it.copy(functions = next, transforms = Transforms.follow(it.transforms, it.functions.lines, next.lines))
+                }
+            },
             angle = { book.tabs.firstOrNull { it.id == id }?.angle ?: AngleMode.RAD },
             graph = true,
         )

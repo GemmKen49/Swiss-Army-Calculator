@@ -144,6 +144,11 @@ private fun UndoButtons(model: AppViewModel, settings: Settings, tab: Tab) {
         canRedo = model.canRedoSolver
         undo = { model.undoSolver() }
         redo = { model.redoSolver() }
+    } else if (tab == Tab.CALCULATOR && model.mode == CalcMode.STATISTICS) {
+        canUndo = model.canUndoStatistics
+        canRedo = model.canRedoStatistics
+        undo = { model.undoStatistics() }
+        redo = { model.redoStatistics() }
     } else if (tab == Tab.CALCULATOR && model.mode == CalcMode.MATRIX) {
         canUndo = model.canUndoMatrix
         canRedo = model.canRedoMatrix

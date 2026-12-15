@@ -47,6 +47,13 @@ data class GraphSlider(
     }
 }
 
+enum class TableKind(val label: String) {
+    ALL_FUNCTIONS("All functions together"),
+    POINTS("Points"),
+    CHANGES("Changes between steps"),
+    CHECK("Inequality check"),
+}
+
 data class GraphTab(
     val id: Int,
     val name: String,
@@ -68,6 +75,15 @@ data class GraphTab(
     val ratio: Double? = 1.0,
     /** Sliders the user added; each gives a letter or symbol an adjustable value. */
     val sliders: List<GraphSlider> = emptyList(),
+    val points: List<GraphPoint> = emptyList(),
+    val transforms: List<Transform> = emptyList(),
+    /** Tables added below the basic one. */
+    val tables: List<TableKind> = emptyList(),
+    /** Taps on the plot land on multiples of this; null follows the finger. */
+    val traceStep: Double? = null,
+    val lockX: Boolean = false,
+    val lockY: Boolean = false,
+    val lockZoom: Boolean = false,
     /** False until the settings page of a new tab has been confirmed. */
     val configured: Boolean = false,
 )
@@ -134,6 +150,13 @@ object GraphCodec {
                 t.sliders.joinToString("$SLIDER") {
                     listOf(it.name, it.min, it.max, it.step, it.value).joinToString("$PART")
                 },
+                t.points.joinToString("$SLIDER") { "${it.x}$PART${it.y}" },
+                t.transforms.joinToString("$SLIDER") {
+                    listOf(it.target, it.kind.name, it.a, it.b, it.c).joinToString("$PART")
+                },
+                t.tables.joinToString("$SLIDER") { it.name },
+                t.traceStep ?: "",
+                listOf(t.lockX, t.lockY, t.lockZoom).joinToString("") { if (it) "1" else "0" },
             ).joinToString("$FIELD")
         })
         .joinToString("$TAB")
@@ -143,8 +166,8 @@ object GraphCodec {
         val parts = text.split(TAB)
         val tabs = parts.drop(1).mapNotNull { row ->
             val f = row.split(FIELD)
-            // Older versions saved 17 fields, then 19 with angle and ratio; sliders make 20.
-            if (f.size != 17 && f.size != 19 && f.size != 20) return@mapNotNull null
+            // Older versions saved 17, 19 or 20 fields; points, tables and locks make 25.
+            if (f.size !in listOf(17, 19, 20, 25)) return@mapNotNull null
             fun number(i: Int) = f[i].toDoubleOrNull()?.takeIf { it.isFinite() }
             fun range(i: Int): Viewport? {
                 val v = Viewport(number(i) ?: return null, number(i + 1) ?: return null,
@@ -171,6 +194,29 @@ object GraphCodec {
                     val numbers = part.drop(1).map { it.toDoubleOrNull() ?: return@mapNotNull null }
                     GraphSlider(name, numbers[0], numbers[1], numbers[2], numbers[3])
                 },
+                points = f.getOrNull(20).orEmpty().split(SLIDER).mapNotNull { text ->
+                    val part = text.split(PART)
+                    if (part.size != 2) return@mapNotNull null
+                    GraphPoint(part[0].toDoubleOrNull() ?: return@mapNotNull null, part[1].toDoubleOrNull() ?: return@mapNotNull null)
+                },
+                transforms = f.getOrNull(21).orEmpty().split(SLIDER).mapNotNull { text ->
+                    val part = text.split(PART)
+                    if (part.size != 5) return@mapNotNull null
+                    Transform(
+                        part[0].toIntOrNull() ?: return@mapNotNull null,
+                        TransformKind.entries.firstOrNull { it.name == part[1] } ?: return@mapNotNull null,
+                        part[2].toDoubleOrNull() ?: return@mapNotNull null,
+                        part[3].toDoubleOrNull() ?: return@mapNotNull null,
+                        part[4].toDoubleOrNull() ?: return@mapNotNull null,
+                    )
+                },
+                tables = f.getOrNull(22).orEmpty().split(SLIDER).mapNotNull { name ->
+                    TableKind.entries.firstOrNull { it.name == name }
+                },
+                traceStep = f.getOrNull(23)?.toDoubleOrNull()?.takeIf { it > 0 && it.isFinite() },
+                lockX = f.getOrNull(24)?.getOrNull(0) == '1',
+                lockY = f.getOrNull(24)?.getOrNull(1) == '1',
+                lockZoom = f.getOrNull(24)?.getOrNull(2) == '1',
                 angle = AngleMode.entries.firstOrNull { it.name == f.getOrNull(17) } ?: AngleMode.RAD,
                 ratio = if (f.getOrNull(18) == STRETCH) null else f.getOrNull(18)?.toDoubleOrNull()?.takeIf { it > 0 } ?: 1.0,
             )
