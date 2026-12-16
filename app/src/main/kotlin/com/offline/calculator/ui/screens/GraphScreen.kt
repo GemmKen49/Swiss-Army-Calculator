@@ -500,7 +500,9 @@ private fun PlotView(
     fun radial(plot: Plot): (Double) -> Double = { angle -> plot.f(angle * unit) }
 
     var tangent by rememberSaveable(tab.id) { mutableStateOf(false) }
-    var slidersOpen by rememberSaveable(tab.id) { mutableStateOf(true) }
+    // Kept with the other saved settings, so it survives closing the app.
+    val slidersKey = "sliders.open.${tab.id}"
+    val slidersOpen = model.statPref(slidersKey, "1") == "1"
     var askArea by remember { mutableStateOf(false) }
     var askLock by remember { mutableStateOf(false) }
     var areaPlot by rememberSaveable(tab.id) { mutableIntStateOf(-1) }
@@ -591,7 +593,9 @@ private fun PlotView(
                 .coerceIn(-size.height, size.height * 2)
 
             fun label(value: Double, x: Float, y: Float) {
-                val measured = measurer.measure(short(value), labelStyle)
+                // Floating point can leave 5.5E-17 where the axis should read 0.
+                val clean = if (abs(value) < 1e-9 * maxOf(area.width, area.height)) 0.0 else value
+                val measured = measurer.measure(short(clean), labelStyle)
                 val left = x.coerceIn(0f, (size.width - measured.size.width).coerceAtLeast(0f))
                 val top = y.coerceIn(0f, (size.height - measured.size.height).coerceAtLeast(0f))
                 drawText(measured, topLeft = Offset(left, top))
@@ -924,7 +928,7 @@ private fun PlotView(
             }
         }
         if (tab.sliders.isNotEmpty()) {
-            Sliders(tab.sliders, slidersOpen, { slidersOpen = !slidersOpen }) { next ->
+            Sliders(tab.sliders, slidersOpen, { model.setStatPref(slidersKey, if (slidersOpen) "0" else "1") }) { next ->
                 model.updateTab(tab.id) { current ->
                     current.copy(sliders = current.sliders.map { if (it.name == next.name) next else it })
                 }

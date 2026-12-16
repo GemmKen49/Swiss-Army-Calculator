@@ -143,8 +143,8 @@ private fun UndoButtons(model: AppViewModel, settings: Settings, tab: Tab) {
         canRedo = model.canRedoSolver
         undo = { model.undoSolver() }
         redo = { model.redoSolver() }
-    } else if (tab == Tab.CALCULATOR && model.mode == CalcMode.VENN) {
-        // Sets are typed into text boxes, which undo for themselves.
+    } else if (tab == Tab.CALCULATOR && (model.mode == CalcMode.VENN || model.mode == CalcMode.TRIG)) {
+        // These screens use text boxes, which undo for themselves.
         canUndo = false
         canRedo = false
         undo = {}
