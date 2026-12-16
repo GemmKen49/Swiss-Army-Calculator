@@ -3,7 +3,6 @@ package com.offline.calculator.ui.screens
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,7 +18,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -37,8 +35,6 @@ import androidx.compose.ui.unit.sp
 import com.offline.calculator.AppViewModel
 import com.offline.calculator.calc.CalcMode
 import com.offline.calculator.calc.EditorSession
-import com.offline.calculator.calc.MenuKind
-import com.offline.calculator.calc.Prompt
 import com.offline.calculator.calc.ScientificKeys
 import com.offline.calculator.data.Settings
 import com.offline.calculator.mathedit.Cursor
@@ -77,14 +73,12 @@ fun CalculatorScreen(model: AppViewModel, settings: Settings, panelHeight: Dp) {
         if (landscape) {
             Row(Modifier.fillMaxSize()) {
                 Column(Modifier.weight(0.45f).fillMaxHeight().padding(end = 8.dp)) {
-                    ModeBar(model)
                     Display(model, settings, session, onTapDisplay, Modifier.weight(1f).fillMaxWidth())
                 }
                 EditorPanel(model, settings, session, ScientificKeys.numbers, Modifier.weight(0.55f).fillMaxHeight())
             }
         } else {
             Column(Modifier.fillMaxSize()) {
-                ModeBar(model)
                 Display(model, settings, session, onTapDisplay, Modifier.weight(1f).fillMaxWidth())
                 // The phone keyboard replaces the built-in keys while it is in use.
                 val panel = if (showKeys) Modifier.height(settings.keypadPanel(panelHeight)) else Modifier
@@ -92,14 +86,6 @@ fun CalculatorScreen(model: AppViewModel, settings: Settings, panelHeight: Dp) {
             }
         }
         if (settings.systemKeyboard) KeyboardCapture(reopen, session::type, session::backspace)
-    }
-}
-
-/** The Mode button, at the top right like on the other modes' screens. */
-@Composable
-private fun ModeBar(model: AppViewModel) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-        TextButton(onClick = { model.ask(Prompt.Menu(MenuKind.MODE), model.calculator) }) { Text("Mode") }
     }
 }
 

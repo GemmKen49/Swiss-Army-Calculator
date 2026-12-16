@@ -82,6 +82,7 @@ import com.offline.calculator.graph.GraphSlider
 import com.offline.calculator.graph.GraphTab
 import com.offline.calculator.graph.GraphType
 import com.offline.calculator.graph.ImplicitGrid
+import com.offline.calculator.graph.ImplicitTrace
 import com.offline.calculator.graph.LineStyle
 import com.offline.calculator.graph.RelationParts
 import com.offline.calculator.graph.RelationText
@@ -132,6 +133,9 @@ internal class Plot(
     val name: String,
     val color: Color,
 )
+
+/** One label beside a traced point. */
+private class TraceLabel(val name: String, val color: Color, val point: Offset, val text: String, val tangent: String?)
 
 /** An equation in x and y, such as x²+y²=10, drawn as a curve or a shaded region. */
 internal class Curve(
@@ -804,23 +808,38 @@ private fun PlotView(
                 // Labels beside the points, moved down where they would cover each other.
                 val placed = mutableListOf<Rect>()
                 val pad = 4.dp.toPx()
-                plots.mapNotNull { plot ->
+                val onFunctions = plots.mapNotNull { plot ->
                     val value = if (polar) radial(plot)(at) else plot.f(at)
                     if (!value.isFinite()) return@mapNotNull null
                     val x = if (polar) value * cos(at) else at
                     val y = if (polar) value * sin(at) else value
                     val outside = x < area.xMin || x > area.xMax || y < area.yMin || y > area.yMax
-                    if (outside) null else Triple(plot, Offset(px(x), py(y)), value)
-                }.sortedBy { it.second.y }.forEach { (plot, point, value) ->
+                    if (outside) {
+                        null
+                    } else {
+                        val line = if (tangent) tangentAt(at, polar, if (polar) radial(plot) else plot.f) else null
+                        TraceLabel(
+                            plot.name, plot.color, Offset(px(x), py(y)),
+                            if (polar) ": (θ=${short(at * unit)}, r=${short(value)})" else ": (${short(at)}, ${short(value)})",
+                            if (tangent) "tan: ${line?.describe() ?: "none here"}" else null,
+                        )
+                    }
+                }
+                // Equations in x and y meet the traced line wherever F(x, y) changes sign.
+                val onCurves = if (polar) emptyList() else curves.flatMap { curve ->
+                    ImplicitTrace.along(curve.f, at, area.yMin, area.yMax).map { y ->
+                        TraceLabel(curve.name, curve.color, Offset(px(at), py(y)), ": (${short(at)}, ${short(y)})", null)
+                    }
+                }
+                onCurves.forEach { drawCircle(it.color, 5.dp.toPx(), it.point) }
+                (onFunctions + onCurves).sortedBy { it.point.y }.forEach { item ->
+                    val point = item.point
                     val label = buildAnnotatedString {
-                        withStyle(SpanStyle(color = plot.color, fontWeight = FontWeight.Bold)) {
-                            append(plot.name)
+                        withStyle(SpanStyle(color = item.color, fontWeight = FontWeight.Bold)) {
+                            append(item.name)
                         }
-                        append(if (polar) ": (θ=${short(at * unit)}, r=${short(value)})" else ": (${short(at)}, ${short(value)})")
-                        if (tangent) {
-                            val line = tangentAt(at, polar, if (polar) radial(plot) else plot.f)
-                            append("\ntan: ${line?.describe() ?: "none here"}")
-                        }
+                        append(item.text)
+                        item.tangent?.let { append("\n$it") }
                     }
                     val measured = measurer.measure(label, TextStyle(color = colors.onSurface, fontSize = 12.sp))
                     val width = measured.size.width + pad * 2
@@ -829,13 +848,13 @@ private fun PlotView(
                     val left = (if (right + width <= size.width) right else point.x - 10.dp.toPx() - width)
                         .coerceIn(0f, (size.width - width).coerceAtLeast(0f))
                     var box = Rect(Offset(left, (point.y - height / 2).coerceAtLeast(0f)), Size(width, height))
-                    repeat(plots.size) {
+                    repeat(onFunctions.size + onCurves.size) {
                         placed.firstOrNull { it.overlaps(box) }?.let { other -> box = box.translate(0f, other.bottom - box.top + 2f) }
                     }
                     if (box.bottom > size.height) box = box.translate(0f, size.height - box.bottom)
                     placed += box
                     drawRoundRect(colors.surface.copy(alpha = 0.92f), box.topLeft, box.size, CornerRadius(pad * 2))
-                    drawRoundRect(plot.color, box.topLeft, box.size, CornerRadius(pad * 2), style = Stroke(1.5.dp.toPx()))
+                    drawRoundRect(item.color, box.topLeft, box.size, CornerRadius(pad * 2), style = Stroke(1.5.dp.toPx()))
                     drawText(measured, topLeft = Offset(box.left + pad, box.top + pad))
                 }
             }

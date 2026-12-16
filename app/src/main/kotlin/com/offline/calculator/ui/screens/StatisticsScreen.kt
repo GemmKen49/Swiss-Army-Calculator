@@ -57,8 +57,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.offline.calculator.AppViewModel
 import com.offline.calculator.calc.Cmd
-import com.offline.calculator.calc.MenuKind
-import com.offline.calculator.calc.Prompt
 import com.offline.calculator.calc.SciKey
 import com.offline.calculator.calc.ScientificKeys
 import com.offline.calculator.data.Settings
@@ -139,7 +137,6 @@ fun StatisticsScreen(model: AppViewModel, settings: Settings, panelHeight: Dp) {
     Column(Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 4.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             ChoiceRow(StatisticsPage.entries, page, { it.label }, { model.setStatPref("stats.page", it.name) }, Modifier.weight(1f))
-            TextButton(onClick = { model.ask(Prompt.Menu(MenuKind.MODE), model.calculator) }) { Text("Mode") }
         }
         val body = Modifier.weight(1f).fillMaxWidth()
         when (page) {

@@ -94,11 +94,44 @@ class ImplicitGrid(
             xMin: Double, xMax: Double, yMin: Double, yMax: Double,
             nx: Int, ny: Int,
         ): ImplicitGrid {
+            // A hair's shift keeps grid lines off exact crossing points such as the origin of y² = x²,
+            // which would otherwise draw as a small knot instead of two clean lines.
+            val x0 = xMin + (xMax - xMin) * 1.3e-6
+            val x1 = xMax + (xMax - xMin) * 1.3e-6
+            val y0 = yMin + (yMax - yMin) * 1.7e-6
+            val y1 = yMax + (yMax - yMin) * 1.7e-6
             val values = DoubleArray((nx + 1) * (ny + 1))
             for (j in 0..ny) for (i in 0..nx) {
-                values[j * (nx + 1) + i] = f(xMin + (xMax - xMin) * i / nx, yMin + (yMax - yMin) * j / ny)
+                values[j * (nx + 1) + i] = f(x0 + (x1 - x0) * i / nx, y0 + (y1 - y0) * j / ny)
             }
-            return ImplicitGrid(xMin, xMax, yMin, yMax, nx, ny, values)
+            return ImplicitGrid(x0, x1, y0, y1, nx, ny, values)
         }
+    }
+}
+
+/** Where a curve F(x, y) = 0 meets the vertical line at [x], for the trace. */
+object ImplicitTrace {
+    fun along(f: (Double, Double) -> Double, x: Double, yMin: Double, yMax: Double, steps: Int = 600): List<Double> {
+        val found = mutableListOf<Double>()
+        var lastY = yMin
+        var last = f(x, lastY)
+        for (k in 1..steps) {
+            val y = yMin + (yMax - yMin) * k / steps
+            val v = f(x, y)
+            if (last.isFinite() && v.isFinite() && (last < 0) != (v < 0)) {
+                var lo = lastY
+                var hi = y
+                var flo = last
+                repeat(50) {
+                    val mid = (lo + hi) / 2
+                    val fm = f(x, mid)
+                    if ((fm < 0) == (flo < 0)) { lo = mid; flo = fm } else hi = mid
+                }
+                found += (lo + hi) / 2
+            }
+            lastY = y
+            last = v
+        }
+        return found
     }
 }

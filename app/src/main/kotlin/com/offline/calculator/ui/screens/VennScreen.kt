@@ -39,8 +39,6 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.offline.calculator.AppViewModel
-import com.offline.calculator.calc.MenuKind
-import com.offline.calculator.calc.Prompt
 import com.offline.calculator.data.Settings
 import com.offline.calculator.ui.common.ChoiceRow
 import com.offline.calculator.ui.common.Section
@@ -75,7 +73,6 @@ fun VennScreen(model: AppViewModel, settings: Settings) {
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             ChoiceRow(listOf(2, 3, 4), count, { "$it sets" }, { model.setStatPref("venn.n", it.toString()) }, Modifier.weight(1f))
-            TextButton(onClick = { model.ask(Prompt.Menu(MenuKind.MODE), model.calculator) }) { Text("Mode") }
         }
         Section("Sets") {
             Text(

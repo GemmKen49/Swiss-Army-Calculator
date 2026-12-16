@@ -87,6 +87,7 @@ app/src/main/res/values/themes.xml
 app/src/main/res/xml/data_extraction_rules.xml
 app/src/test/kotlin/com/offline/calculator/CalculatorTest.kt
 app/src/test/kotlin/com/offline/calculator/GraphLineTest.kt
+app/src/test/kotlin/com/offline/calculator/ImplicitTest.kt
 app/src/test/kotlin/com/offline/calculator/MatrixTest.kt
 app/src/test/kotlin/com/offline/calculator/ModesTest.kt
 app/src/test/kotlin/com/offline/calculator/NotebookTest.kt

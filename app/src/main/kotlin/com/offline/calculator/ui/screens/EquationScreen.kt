@@ -35,8 +35,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.offline.calculator.AppViewModel
 import com.offline.calculator.R
-import com.offline.calculator.calc.MenuKind
-import com.offline.calculator.calc.Prompt
 import com.offline.calculator.calc.SciKey
 import com.offline.calculator.calc.ScientificKeys
 import com.offline.calculator.data.Settings
@@ -75,7 +73,6 @@ fun EquationScreen(model: AppViewModel, settings: Settings, panelHeight: Dp) {
             }
             Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
             TextButton(onClick = { model.editSolver(form.copy(configured = false)) }) { Text("Setup") }
-            TextButton(onClick = { model.ask(Prompt.Menu(MenuKind.MODE), model.solver) }) { Text("Mode") }
         }
         if (form.kind == SolverKind.EQUATION) {
             TypedEquation(model, settings, panelHeight, Modifier.weight(1f).fillMaxWidth())
@@ -95,7 +92,6 @@ private fun SetupPage(model: AppViewModel) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("Equation setup", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-            TextButton(onClick = { model.ask(Prompt.Menu(MenuKind.MODE), model.solver) }) { Text("Mode") }
         }
         Text("Type", style = MaterialTheme.typography.labelLarge)
         Dropdown(SolverKind.entries, kind, { it.label }, Modifier.fillMaxWidth()) { kind = it }

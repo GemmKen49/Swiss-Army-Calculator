@@ -47,8 +47,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.offline.calculator.AppViewModel
 import com.offline.calculator.calc.Cmd
-import com.offline.calculator.calc.MenuKind
-import com.offline.calculator.calc.Prompt
 import com.offline.calculator.calc.SciKey
 import com.offline.calculator.calc.ScientificKeys
 import com.offline.calculator.calc.Tone
@@ -173,7 +171,6 @@ fun MatrixScreen(model: AppViewModel, settings: Settings, panelHeight: Dp) {
                 onRename = { renaming = true },
                 modifier = Modifier.weight(1f),
             )
-            TextButton(onClick = { model.ask(Prompt.Menu(MenuKind.MODE), model.calculator) }) { Text("Mode") }
         }
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {

@@ -57,8 +57,8 @@ The angle button on the plot switches that tab between DEG, RAD and GRA.
 ## Modes, memories and number bases
 - The app opens on **Home**, a list of everything it can do in two columns. The home icon at the top left
   (beside the keyboard icon) returns there; the bottom navigation bar is gone.
-- The **Mode** button at the top right of Calculate switches between Calculator, Equation solver, Matrices,
-  Statistics and Venn diagram. (SHIFT AC no longer opens modes.)
+- Home is also how you switch modes: its cards open the Calculator, Graph, Converter, Equation solver,
+  Matrices, Statistics or Venn diagram directly. There is no separate Mode button.
 - The small ▾ / ▴ key at the end of each keypad's top bar collapses or opens the keypad; it is remembered.
 - **Equation solver**: a setup screen comes first. Pick the type (polynomial, simultaneous or any equation)
   and the degree or number of unknowns from drop-downs (degree up to 10, up to 10 unknowns), then Create.
@@ -88,7 +88,7 @@ minimum and maximum under "Key points", and save as image (Pictures/Calculator).
 
 ## Graph functions
 - Equations in x and y work too, e.g. `x²+y²=10` or `y²=x`: type `y` with the ALPHA keyboard. With `<`, `>`, `≤`
-  or `≥` the region is shaded. They need a standard plot (not radial); tables, key points and tracing use
+  or `≥` the region is shaded. Equations need a standard plot (not radial). Tracing marks where each equation meets the traced x; tables and key points use
   ordinary functions of x only.
 - **+ Function** asks for a name (blank gives y1, y2 …) and a colour (blank is automatic; tap the swatch for a
   triangle colour wheel). Rows show the name and a colon, e.g. `y1:`. Tap the name to change it later.
