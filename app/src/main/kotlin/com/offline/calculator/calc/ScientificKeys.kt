@@ -5,8 +5,10 @@ import com.offline.calculator.mathedit.Node
 
 enum class MenuKind { CONSTANTS, CONVERSIONS, ANGLES, CLEAR, MODE, RELATIONS }
 
-/** What the Calculate tab does; SHIFT AC chooses. */
-enum class CalcMode(val label: String) { DEFAULT("Calculator"), EQUATION("Equation solver"), MATRIX("Matrices"), STATISTICS("Statistics") }
+/** What the Calculate tab does; the Mode button at its top right chooses. */
+enum class CalcMode(val label: String) {
+    DEFAULT("Calculator"), EQUATION("Equation solver"), MATRIX("Matrices"), STATISTICS("Statistics"), VENN("Venn diagram"),
+}
 
 /** Everything a key can do. */
 sealed interface Cmd {
@@ -52,7 +54,7 @@ object ScientificKeys {
         listOf(
             number("7"), number("8"), number("9"),
             SciKey("DEL", Cmd.Delete, "CLR", Cmd.Menu(MenuKind.CLEAR), Tone.ACTION),
-            SciKey("AC", Cmd.Clear, "MODE", Cmd.Menu(MenuKind.MODE), Tone.ACTION),
+            SciKey("AC", Cmd.Clear, tone = Tone.ACTION),
         ),
         listOf(
             number("4"), number("5"), number("6"),
@@ -117,6 +119,9 @@ object ScientificKeys {
             }
         }
     }
+
+    /** The matrix screen's number pad: Ans and "=" stay, and there are no SHIFT labels. */
+    val matrix: List<List<SciKey>> = numbers.map { row -> row.map { it.copy(shiftLabel = "", shift = null) } }
 
     /** For typing a list of numbers: a comma and "=" where the converter has brackets. */
     val statistics: List<List<SciKey>> = converter.map { row ->

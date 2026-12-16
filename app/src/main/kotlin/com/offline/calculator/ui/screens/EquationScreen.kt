@@ -50,6 +50,8 @@ import com.offline.calculator.ui.common.EditorPanel
 import com.offline.calculator.ui.common.KeyboardCapture
 import com.offline.calculator.ui.common.KeypadField
 import com.offline.calculator.ui.common.ScientificKeypad
+import com.offline.calculator.ui.common.SimpleKeypad
+import com.offline.calculator.ui.common.keypadPanel
 import com.offline.calculator.ui.common.Sideways
 import com.offline.calculator.ui.common.ToolbarHeight
 import com.offline.calculator.ui.common.applyNumberKey
@@ -135,7 +137,7 @@ private fun TypedEquation(model: AppViewModel, settings: Settings, panelHeight: 
             style = MaterialTheme.typography.labelMedium,
         )
         Display(model, settings, session, { reopen++ }, Modifier.weight(1f).fillMaxWidth())
-        val panel = if (settings.systemKeyboard) Modifier else Modifier.height(panelHeight)
+        val panel = if (settings.systemKeyboard) Modifier else Modifier.height(settings.keypadPanel(panelHeight))
         EditorPanel(model, settings, session, ScientificKeys.graph, panel.fillMaxWidth())
     }
     if (settings.systemKeyboard) KeyboardCapture(reopen, session::type, session::backspace)
@@ -222,10 +224,7 @@ private fun Coefficients(model: AppViewModel, settings: Settings, panelHeight: D
             }
         }
         if (!settings.systemKeyboard) {
-            ScientificKeypad(
-                ScientificKeys.converter, settings, ::press,
-                Modifier.fillMaxWidth().height(panelHeight - ToolbarHeight),
-            )
+            SimpleKeypad(model, settings, ScientificKeys.converter, ::press, panelHeight)
         }
     }
 }

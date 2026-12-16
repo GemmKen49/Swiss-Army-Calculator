@@ -33,9 +33,10 @@ fun Section(
     title: String,
     color: Color? = null,
     onRemove: (() -> Unit)? = null,
+    startOpen: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    var open by rememberSaveable(title) { mutableStateOf(true) }
+    var open by rememberSaveable(title) { mutableStateOf(startOpen) }
     Surface(
         Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),

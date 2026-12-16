@@ -81,7 +81,9 @@ import com.offline.calculator.graph.GraphPoint
 import com.offline.calculator.graph.GraphSlider
 import com.offline.calculator.graph.GraphTab
 import com.offline.calculator.graph.GraphType
+import com.offline.calculator.graph.ImplicitGrid
 import com.offline.calculator.graph.LineStyle
+import com.offline.calculator.graph.RelationParts
 import com.offline.calculator.graph.RelationText
 import com.offline.calculator.graph.lineName
 import com.offline.calculator.graph.Relation
@@ -100,6 +102,7 @@ import com.offline.calculator.ui.common.IconKey
 import com.offline.calculator.ui.common.KeyboardCapture
 import com.offline.calculator.ui.common.LabelKey
 import com.offline.calculator.ui.common.MathView
+import com.offline.calculator.ui.common.keypadPanel
 import com.offline.calculator.ui.common.Sideways
 import com.offline.calculator.ui.common.saveImage
 import com.offline.calculator.ui.theme.Style
@@ -130,8 +133,23 @@ internal class Plot(
     val color: Color,
 )
 
+/** An equation in x and y, such as x²+y²=10, drawn as a curve or a shaded region. */
+internal class Curve(
+    val index: Int,
+    /** Zero on the curve; below or above zero on its two sides. */
+    val f: (Double, Double) -> Double,
+    val relation: Relation,
+    val name: String,
+    val color: Color,
+)
+
 /** The outcome of reading one function line. */
-private class Compiled(val f: ((Double) -> Double)?, val relation: Relation, val error: String?)
+private class Compiled(
+    val f: ((Double) -> Double)?,
+    val relation: Relation,
+    val error: String?,
+    val implicit: ((Double, Double) -> Double)? = null,
+)
 
 internal fun short(value: Double) = NumberFormat.format(value, 6)
 
@@ -145,11 +163,21 @@ private fun compile(
     angle: AngleMode,
     letters: Set<Char>,
     names: List<String>,
+    polar: Boolean,
 ): Compiled {
     val style = LineStyle.of(line.tag)
     if (line.editor.isEmpty) return Compiled(null, style.legacy, null)
     return try {
-        val (typed, code) = RelationText.split(Linearizer.code(line.editor.nodes), names)
+        val text = Linearizer.code(line.editor.nodes)
+        val parts = RelationText.parts(text)
+        if (parts == null && RelationText.usesY(text)) {
+            throw CalcException("An equation in x and y needs = < > ≤ or ≥, for example x²+y²=10")
+        }
+        if (parts != null && (!RelationText.isPlainLeft(parts.left, names) || RelationText.usesY(parts.right))) {
+            if (polar) throw CalcException("Equations in x and y need a standard plot, not a radial one")
+            return compileImplicit(parts, memories, named, angle, letters)
+        }
+        val (typed, code) = RelationText.split(text, names)
         val relation = typed ?: style.legacy
         val expression = ExpressionParser.parse(code, letters)
         fun context(x: Double) = EvalContext(angle, x = x, variables = memories, named = named, budget = Budget(5_000))
@@ -173,6 +201,26 @@ private fun compile(
     }
 }
 
+/** x²+y²=10 becomes F(x, y) = x²+y²−10, compared with 0 by the relation. */
+private fun compileImplicit(
+    parts: RelationParts,
+    memories: Map<Char, Double>,
+    named: Map<String, Double>,
+    angle: AngleMode,
+    letters: Set<Char>,
+): Compiled {
+    val source = if (parts.left.isEmpty()) parts.right else "(${parts.left})−(${parts.right})"
+    val expression = ExpressionParser.parse(source, letters + 'y')
+    val f: (Double, Double) -> Double = { x, y ->
+        try {
+            expression.eval(EvalContext(angle, x = x, variables = memories, named = named + ("y" to y), budget = Budget(5_000)))
+        } catch (_: CalcException) {
+            Double.NaN
+        }
+    }
+    return Compiled(null, parts.relation, null, f)
+}
+
 /** Names a line answers to on the left of its relation: y (or r), and its own name. */
 private fun leftNames(name: String, polar: Boolean) = listOf(if (polar) "r" else "y", name)
 
@@ -191,15 +239,24 @@ fun GraphScreen(model: AppViewModel, settings: Settings, panelHeight: Dp) {
     val letters = tab.sliders.map { it.name }.toSet()
     // Slider values are looked up by name, like the named memories.
     val named = model.notebook.named + tab.sliders.associate { it.name.toString() to it.value }
-    val plots = remember(lines.map { it.editor.nodes to it.tag }, memories, named, letters, tab.angle, tab.type) {
+    val drawn = remember(lines.map { it.editor.nodes to it.tag }, memories, named, letters, tab.angle, tab.type) {
         val polar = tab.type == GraphType.POLAR
-        lines.mapIndexedNotNull { i, line ->
+        val compiled = lines.mapIndexed { i, line ->
             val style = LineStyle.of(line.tag)
             val name = lineName(style, i, polar)
-            val compiled = compile(line, memories, named, tab.angle, letters, leftNames(name, polar))
-            compiled.f?.let { Plot(i, it, compiled.relation, name, lineColor(style, i)) }
+            val result = compile(line, memories, named, tab.angle, letters, leftNames(name, polar), polar)
+            Triple(i, Triple(name, lineColor(style, i), result), line)
         }
+        val functions = compiled.mapNotNull { (i, info, _) ->
+            info.third.f?.let { Plot(i, it, info.third.relation, info.first, info.second) }
+        }
+        val curves = compiled.mapNotNull { (i, info, _) ->
+            info.third.implicit?.let { Curve(i, it, info.third.relation, info.first, info.second) }
+        }
+        functions to curves
     }
+    val plots = drawn.first
+    val curves = drawn.second
     Column(Modifier.fillMaxSize()) {
         TabStrip(model)
         if (!tab.configured) {
@@ -211,7 +268,7 @@ fun GraphScreen(model: AppViewModel, settings: Settings, panelHeight: Dp) {
             ChoiceRow(GraphMode.entries, mode, { it.label }, { mode = it }, Modifier.fillMaxWidth().padding(horizontal = 8.dp))
             val body = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp)
             when (mode) {
-                GraphMode.PLOT -> PlotView(model, settings, tab, plots, body)
+                GraphMode.PLOT -> PlotView(model, settings, tab, plots, curves, body)
                 GraphMode.EDIT -> FunctionEditor(model, settings, tab, memories, named, panelHeight, body)
                 GraphMode.SHAPES -> ShapesPage(model, tab, plots, body)
                 GraphMode.KEYS -> KeyPointsPage(tab, plots, body)
@@ -424,6 +481,7 @@ private fun PlotView(
     settings: Settings,
     tab: GraphTab,
     plots: List<Plot>,
+    curves: List<Curve>,
     modifier: Modifier,
 ) {
     var trace by remember(tab.id) { mutableStateOf<Double?>(null) }
@@ -653,6 +711,37 @@ private fun PlotView(
                         style = Stroke(width = 2.5.dp.toPx(), pathEffect = if (relation.strict) dashes else null),
                     )
                 }
+            }
+
+            // Equations in x and y: sampled on a grid the size of a few finger-widths per cell.
+            curves.forEach { curve ->
+                val cellPx = 6.dp.toPx()
+                val grid = ImplicitGrid.sample(
+                    curve.f, area.xMin, area.xMax, area.yMin, area.yMax,
+                    (size.width / cellPx).toInt().coerceIn(20, 160), (size.height / cellPx).toInt().coerceIn(20, 200),
+                )
+                if (curve.relation != Relation.EQUAL) {
+                    val inside = grid.region(curve.relation)
+                    val w = size.width / grid.nx
+                    val h = size.height / grid.ny
+                    inside.forEachIndexed { cell, on ->
+                        if (on) {
+                            val i = cell % grid.nx
+                            val j = cell / grid.nx
+                            // Row j counts up from the bottom of the view.
+                            drawRect(curve.color.copy(alpha = 0.18f), Offset(i * w, size.height - (j + 1) * h), Size(w + 0.7f, h + 0.7f))
+                        }
+                    }
+                }
+                val outline = Path()
+                grid.pieces().forEach {
+                    outline.moveTo(px(it.x1), py(it.y1))
+                    outline.lineTo(px(it.x2), py(it.y2))
+                }
+                drawPath(
+                    outline, curve.color,
+                    style = Stroke(width = 2.5.dp.toPx(), pathEffect = if (curve.relation.strict) dashes else null),
+                )
             }
 
             /** Dots with their names; points outside the view are left out. */
@@ -929,7 +1018,7 @@ private fun FunctionEditor(
                         }
                         TextButton(onClick = { session.removeLine(index) }) { Text("✕") }
                     }
-                    compile(line, memories, named, tab.angle, letters, leftNames(name, polar)).error?.let {
+                    compile(line, memories, named, tab.angle, letters, leftNames(name, polar), polar).error?.let {
                         Text(it, color = colors.error, style = MaterialTheme.typography.labelMedium)
                     }
                 }
@@ -963,7 +1052,7 @@ private fun FunctionEditor(
                     TextButton(onClick = { adding = true }, modifier = Modifier.weight(1f)) { Text("+ Function") }
                 }
             }
-            val panel = if (settings.systemKeyboard) Modifier else Modifier.height(panelHeight)
+            val panel = if (settings.systemKeyboard) Modifier else Modifier.height(settings.keypadPanel(panelHeight))
             EditorPanel(model, settings, session, if (polar) ScientificKeys.polar else ScientificKeys.graph, panel.fillMaxWidth())
         }
         if (settings.systemKeyboard) KeyboardCapture(reopen, session::type, session::backspace)

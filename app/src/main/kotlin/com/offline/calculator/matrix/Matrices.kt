@@ -110,12 +110,16 @@ sealed interface MatrixValue {
 object MatrixMath {
     private const val MAX_LENGTH = 200
 
-    fun evaluate(text: String, names: (Char) -> Matrix): MatrixValue {
-        val source = text.replace("Ans", "M").replace('*', '×').replace('/', '÷').replace('-', '−')
+    /**
+     * [current] is the matrix being edited: a ⁻¹, ᵀ, ^ or det( with nothing before it applies to that one,
+     * so typing only ⁻¹ in matrix A means A⁻¹.
+     */
+    fun evaluate(text: String, current: Char? = null, names: (Char) -> Matrix): MatrixValue {
+        val source = text.replace(Regex("(?i)ans"), "M").replace('*', '×').replace('/', '÷').replace('-', '−')
             .filterNot { it.isWhitespace() }
         if (source.isEmpty()) throw CalcException("Enter a calculation such as A×B")
         if (source.length > MAX_LENGTH) throw CalcException("Too long")
-        val result = Parser(source, names).run()
+        val result = Parser(source, current, names).run()
         val values = when (result) {
             is MatrixValue.Number -> listOf(result.value)
             is MatrixValue.Grid -> result.matrix.values
@@ -127,7 +131,7 @@ object MatrixMath {
         }
     }
 
-    private class Parser(private val source: String, private val names: (Char) -> Matrix) {
+    private class Parser(private val source: String, private val current: Char?, private val names: (Char) -> Matrix) {
         private var at = 0
         private var depth = 0
 
@@ -136,6 +140,10 @@ object MatrixMath {
             if (at < source.length) throw CalcException("Check the calculation")
             return value
         }
+
+        /** The matrix being edited, for an operation written without one. */
+        private fun currentGrid(): MatrixValue.Grid =
+            MatrixValue.Grid(names(current ?: throw CalcException("Pick a matrix first")))
 
         private fun take(text: String): Boolean = source.startsWith(text, at).also { if (it) at += text.length }
 
@@ -181,7 +189,8 @@ object MatrixMath {
                         times(left, MatrixValue.Number(1 / divisor.value))
                     }
                     // 2A and A(B+C) multiply without a sign.
-                    at < source.length && (source[at] in "ABCM(" || source.startsWith("det", at)) -> times(left, unary())
+                    at < source.length && (source[at] == 'M' || isMatrixName(source[at]) || source[at] == '(' || source.startsWith("det", at)) ->
+                        times(left, unary())
                     else -> return left
                 }
             }
@@ -215,10 +224,19 @@ object MatrixMath {
         }
 
         private fun primary(): MatrixValue {
+            // ⁻¹, ᵀ and ^ with no matrix before them take the current one.
+            if (source.startsWith("⁻¹", at) || source.startsWith("ᵀ", at) || source.startsWith("^", at)) return currentGrid()
             if (take("det")) {
-                if (!take("(")) throw CalcException("Put ( after det")
-                val inner = sum() as? MatrixValue.Grid ?: throw CalcException("det needs a matrix")
-                if (!take(")") && at < source.length) throw CalcException("Missing )")
+                val inner = if (take("(")) {
+                    // det() with nothing inside is the current matrix.
+                    val matrix = if (at >= source.length || source[at] == ')') currentGrid() else sum() as? MatrixValue.Grid
+                    if (!take(")") && at < source.length) throw CalcException("Missing )")
+                    matrix ?: throw CalcException("det needs a matrix")
+                } else if (at >= source.length || source[at] in "+−×÷)") {
+                    currentGrid()
+                } else {
+                    throw CalcException("Put ( after det")
+                }
                 return MatrixValue.Number(inner.matrix.determinant())
             }
             if (take("(")) {

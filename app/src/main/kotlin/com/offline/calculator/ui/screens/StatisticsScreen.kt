@@ -73,6 +73,7 @@ import com.offline.calculator.ui.common.ChoiceRow
 import com.offline.calculator.ui.common.KeypadField
 import com.offline.calculator.ui.common.ScientificKeypad
 import com.offline.calculator.ui.common.Section
+import com.offline.calculator.ui.common.SimpleKeypad
 import com.offline.calculator.ui.common.Sideways
 import com.offline.calculator.ui.common.SidewaysTable
 import com.offline.calculator.ui.common.TableRow
@@ -96,7 +97,7 @@ private fun figure(value: Double) = NumberFormat.format(value, 8)
 /** One list of numbers with its figures and charts, and probability distributions. */
 @Composable
 fun StatisticsScreen(model: AppViewModel, settings: Settings, panelHeight: Dp) {
-    var page by rememberSaveable { mutableStateOf(StatisticsPage.DATA) }
+    val page = StatisticsPage.entries.firstOrNull { it.name == model.statPref("stats.page") } ?: StatisticsPage.DATA
     // The choice and the numbers typed in each distribution are kept between visits and sessions.
     val distribution = Distribution.entries.firstOrNull { it.name == model.statPref("prob.dist") } ?: Distribution.NORMAL
     val values = model.statPref("prob.${distribution.name}", distribution.fields.joinToString("|") { it.second })
@@ -137,7 +138,7 @@ fun StatisticsScreen(model: AppViewModel, settings: Settings, panelHeight: Dp) {
 
     Column(Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 4.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            ChoiceRow(StatisticsPage.entries, page, { it.label }, { page = it }, Modifier.weight(1f))
+            ChoiceRow(StatisticsPage.entries, page, { it.label }, { model.setStatPref("stats.page", it.name) }, Modifier.weight(1f))
             TextButton(onClick = { model.ask(Prompt.Menu(MenuKind.MODE), model.calculator) }) { Text("Mode") }
         }
         val body = Modifier.weight(1f).fillMaxWidth()
@@ -162,10 +163,7 @@ fun StatisticsScreen(model: AppViewModel, settings: Settings, panelHeight: Dp) {
         }
         // Charts have nothing to type, so they get the whole screen.
         if (page != StatisticsPage.CHARTS && !settings.systemKeyboard) {
-            ScientificKeypad(
-                ScientificKeys.statistics, settings, ::press,
-                Modifier.fillMaxWidth().height(panelHeight - ToolbarHeight),
-            )
+            SimpleKeypad(model, settings, ScientificKeys.statistics, ::press, panelHeight)
         }
     }
 }
@@ -291,17 +289,18 @@ private fun nearest(at: Offset, points: List<Offset?>, reach: Float): Int? =
 @Composable
 private fun ChartPage(model: AppViewModel, modifier: Modifier) {
     val data = model.statistics
-    var kind by rememberSaveable { mutableStateOf(ChartKind.HISTOGRAM) }
-    // Each chart opens on its set-up the first time; "Show chart" moves on to the picture.
-    var shown by rememberSaveable { mutableStateOf("") }
+    // Which chart is showing, and which ones have been set up, are remembered: a chart left on its
+    // set-up stays there, and one that was created stays on its picture.
+    val kind = ChartKind.entries.firstOrNull { it.name == model.statPref("chart.kind") } ?: ChartKind.HISTOGRAM
+    val shown = model.statPref("chart.shown")
     val setupOpen = kind.name !in shown.split(',')
     fun open(value: Boolean) {
         val names = shown.split(',').filter { it.isNotEmpty() && it != kind.name }
-        shown = (if (value) names else names + kind.name).joinToString(",")
+        model.setStatPref("chart.shown", (if (value) names else names + kind.name).joinToString(","))
     }
     Column(modifier) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            ChoiceRow(ChartKind.entries, kind, { it.label }, { kind = it }, Modifier.weight(1f))
+            ChoiceRow(ChartKind.entries, kind, { it.label }, { model.setStatPref("chart.kind", it.name) }, Modifier.weight(1f))
             TextButton(onClick = { open(!setupOpen) }) { Text(if (setupOpen) "Chart" else "Setup") }
         }
         val summary = remember(data) { Statistics.summary(data) }

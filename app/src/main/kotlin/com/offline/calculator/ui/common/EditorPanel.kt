@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.offline.calculator.AppViewModel
@@ -42,7 +43,7 @@ fun EditorPanel(
     val state = session.state
     Column(modifier) {
         Toolbar(model, settings, session)
-        if (!settings.systemKeyboard) {
+        if (!settings.systemKeyboard && !settings.keypadCollapsed) {
             val keys = Modifier.weight(1f).fillMaxWidth()
             if (state.alpha) {
                 LetterKeyboard(settings, session, keys)
@@ -60,7 +61,7 @@ fun EditorPanel(
 }
 
 @Composable
-private fun RowScope.PanelKey(
+internal fun RowScope.PanelKey(
     settings: Settings,
     label: String,
     weight: Float = 1f,
@@ -84,11 +85,41 @@ private fun RowScope.PanelKey(
     }
 }
 
-/** SHIFT, ALPHA, cursor arrows, new line and the layout switch. */
+/** The height a keypad takes: all of [height], or just its top row when folded away. */
+fun Settings.keypadPanel(height: Dp) = if (keypadCollapsed) ToolbarHeight else height
+
+/** A keypad's top row: what the screen needs there, and at the far right the key that folds the keypad away. */
+@Composable
+fun KeypadBar(model: AppViewModel, settings: Settings, content: @Composable RowScope.() -> Unit) {
+    Row(Modifier.fillMaxWidth().height(ToolbarHeight).padding(vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        content()
+        PanelKey(settings, if (settings.keypadCollapsed) "▴" else "▾", 0.8f, size = 16f) {
+            model.update { it.copy(keypadCollapsed = !it.keypadCollapsed) }
+        }
+    }
+}
+
+/** Keys under a [KeypadBar] that is empty (or holds [bar]), as tall as [panelHeight] in all. */
+@Composable
+fun SimpleKeypad(
+    model: AppViewModel,
+    settings: Settings,
+    rows: List<List<SciKey>>,
+    onKey: (SciKey) -> Unit,
+    panelHeight: Dp,
+    bar: @Composable RowScope.() -> Unit = { Spacer(Modifier.weight(8f)) },
+) {
+    Column(Modifier.fillMaxWidth().height(settings.keypadPanel(panelHeight))) {
+        KeypadBar(model, settings, bar)
+        if (!settings.keypadCollapsed) ScientificKeypad(rows, settings, onKey, Modifier.weight(1f).fillMaxWidth())
+    }
+}
+
+/** SHIFT, ALPHA, cursor arrows, new line, the layout switch and the fold-away key. */
 @Composable
 private fun Toolbar(model: AppViewModel, settings: Settings, session: EditorSession) {
     val state = session.state
-    Row(Modifier.fillMaxWidth().height(ToolbarHeight).padding(vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    KeypadBar(model, settings) {
         PanelKey(settings, "SHIFT", 1.4f, state.shift) { session.toggleShift() }
         PanelKey(settings, "ALPHA", 1.4f, state.alpha) { session.toggleAlpha() }
         PanelKey(settings, "◀") { session.left() }

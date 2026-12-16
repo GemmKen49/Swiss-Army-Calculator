@@ -31,6 +31,8 @@ data class Settings(
     /** Which keypad layout is showing: function keys or number pad. */
     val functionKeys: Boolean = false,
     val systemKeyboard: Boolean = false,
+    /** The keypad is folded away, leaving only its top row. */
+    val keypadCollapsed: Boolean = false,
 )
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(
@@ -50,6 +52,7 @@ class AppStore(private val context: Context) {
         val angle = stringPreferencesKey("angle")
         val scientific = booleanPreferencesKey("scientific")
         val systemKeyboard = booleanPreferencesKey("systemKeyboard")
+        val keypadCollapsed = booleanPreferencesKey("keypadCollapsed")
         val history = stringPreferencesKey("history")
         val functions = stringPreferencesKey("functions")
         val notebook = stringPreferencesKey("notebook")
@@ -75,6 +78,7 @@ class AppStore(private val context: Context) {
             angleMode = enumOr(p[Keys.angle], d.angleMode),
             functionKeys = p[Keys.scientific] ?: d.functionKeys,
             systemKeyboard = p[Keys.systemKeyboard] ?: d.systemKeyboard,
+            keypadCollapsed = p[Keys.keypadCollapsed] ?: d.keypadCollapsed,
         )
     }
 
@@ -120,6 +124,7 @@ class AppStore(private val context: Context) {
         it[Keys.angle] = settings.angleMode.name
         it[Keys.scientific] = settings.functionKeys
         it[Keys.systemKeyboard] = settings.systemKeyboard
+        it[Keys.keypadCollapsed] = settings.keypadCollapsed
     }
 
     suspend fun updateHistory(change: (List<HistoryEntry>) -> List<HistoryEntry>) = write {

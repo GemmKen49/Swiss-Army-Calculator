@@ -91,7 +91,7 @@ data class MatrixState(
     }
 
     /** [last] is the previous matrix answer, used for Ans. */
-    fun evaluate(last: Matrix?): MatrixValue = MatrixMath.evaluate(expression) { name ->
+    fun evaluate(last: Matrix?): MatrixValue = MatrixMath.evaluate(expression, grid.name) { name ->
         if (name == 'M') last ?: throw CalcException("There is no matrix answer yet")
         else (grids.firstOrNull { it.name == name } ?: throw CalcException("There is no matrix $name")).matrix(name.toString())
     }

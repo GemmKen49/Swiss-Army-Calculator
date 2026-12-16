@@ -12,10 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -25,7 +22,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.offline.calculator.AppViewModel
 import com.offline.calculator.R
 import com.offline.calculator.calc.CalcMode
@@ -35,22 +31,21 @@ import com.offline.calculator.ui.common.IconKey
 import com.offline.calculator.ui.common.QuestionDialog
 import com.offline.calculator.ui.screens.CalculatorScreen
 import com.offline.calculator.ui.screens.ConverterScreen
+import com.offline.calculator.ui.screens.Destination
 import com.offline.calculator.ui.screens.GraphScreen
+import com.offline.calculator.ui.screens.HomeScreen
 import com.offline.calculator.ui.screens.HistoryScreen
 import com.offline.calculator.ui.screens.SettingsScreen
+import com.offline.calculator.ui.screens.mode
 
-private enum class Tab(val label: String, val symbol: String) {
-    CALCULATOR("Calculate", "±"),
-    GRAPH("Graph", "ƒ"),
-    CONVERT("Convert", "⇄"),
-}
+private enum class Tab { HOME, CALCULATOR, GRAPH, CONVERT }
 
 /** Screens opened from the top bar, shown over the current tab. */
 private enum class Page { NONE, HISTORY, SETTINGS }
 
 @Composable
 fun CalculatorApp(model: AppViewModel, settings: Settings) {
-    var tab by rememberSaveable { mutableStateOf(Tab.CALCULATOR) }
+    var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
     var page by rememberSaveable { mutableStateOf(Page.NONE) }
     // Choosing a mode from any screen shows it.
     var seenChoices by rememberSaveable { mutableStateOf(model.modeChoices) }
@@ -61,28 +56,16 @@ fun CalculatorApp(model: AppViewModel, settings: Settings) {
             page = Page.NONE
         }
     }
-    BackHandler(enabled = page != Page.NONE || tab != Tab.CALCULATOR) {
-        if (page != Page.NONE) page = Page.NONE else tab = Tab.CALCULATOR
+    BackHandler(enabled = page != Page.NONE || tab != Tab.HOME) {
+        if (page != Page.NONE) page = Page.NONE else tab = Tab.HOME
     }
 
     Scaffold(
         topBar = {
-            TopBar(model, settings, tab, page) { next -> page = if (page == next) Page.NONE else next }
-        },
-        bottomBar = {
-            NavigationBar {
-                Tab.entries.forEach {
-                    NavigationBarItem(
-                        selected = page == Page.NONE && tab == it,
-                        onClick = {
-                            tab = it
-                            page = Page.NONE
-                        },
-                        icon = { Text(it.symbol, fontSize = 20.sp) },
-                        label = { Text(it.label, maxLines = 1) },
-                    )
-                }
-            }
+            TopBar(model, settings, tab, page, onHome = {
+                tab = Tab.HOME
+                page = Page.NONE
+            }) { next -> page = if (page == next) Page.NONE else next }
         },
     ) { padding ->
         BoxWithConstraints(Modifier.padding(padding).consumeWindowInsets(padding).imePadding().fillMaxSize()) {
@@ -90,11 +73,22 @@ fun CalculatorApp(model: AppViewModel, settings: Settings) {
             val panelHeight = maxHeight * 0.5f
             when (page) {
                 Page.HISTORY -> HistoryScreen(model) {
+                    model.chooseMode(CalcMode.DEFAULT)
                     tab = Tab.CALCULATOR
                     page = Page.NONE
                 }
                 Page.SETTINGS -> SettingsScreen(model, settings)
                 Page.NONE -> when (tab) {
+                    Tab.HOME -> HomeScreen(settings) { destination ->
+                        val mode = destination.mode()
+                        if (mode != null) {
+                            // Opening a mode from here also leaves the home screen.
+                            model.chooseMode(mode)
+                            tab = Tab.CALCULATOR
+                        } else {
+                            tab = if (destination == Destination.GRAPH) Tab.GRAPH else Tab.CONVERT
+                        }
+                    }
                     Tab.CALCULATOR -> CalculatorScreen(model, settings, panelHeight)
                     Tab.GRAPH -> GraphScreen(model, settings, panelHeight)
                     Tab.CONVERT -> ConverterScreen(model, settings, panelHeight)
@@ -105,17 +99,22 @@ fun CalculatorApp(model: AppViewModel, settings: Settings) {
     }
 }
 
-/** Keyboard switch on the left, undo and redo in the middle, History and Settings on the right. */
+/** Home and the keyboard switch on the left, undo and redo in the middle, History and Settings on the right. */
 @Composable
-private fun TopBar(model: AppViewModel, settings: Settings, tab: Tab, page: Page, onPage: (Page) -> Unit) {
+private fun TopBar(model: AppViewModel, settings: Settings, tab: Tab, page: Page, onHome: () -> Unit, onPage: (Page) -> Unit) {
     Box(Modifier.fillMaxWidth().statusBarsPadding().height(52.dp).padding(horizontal = 8.dp)) {
         if (page == Page.NONE) {
-            IconKey(
-                R.drawable.ic_keyboard, "Phone keyboard", settings,
-                Modifier.align(Alignment.CenterStart), selected = settings.systemKeyboard,
-            ) { model.update { it.copy(systemKeyboard = !it.systemKeyboard) } }
-            Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                UndoButtons(model, settings, tab)
+            Row(Modifier.align(Alignment.CenterStart), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                IconKey(R.drawable.ic_home, "Home", settings, selected = tab == Tab.HOME, onClick = onHome)
+                IconKey(
+                    R.drawable.ic_keyboard, "Phone keyboard", settings, selected = settings.systemKeyboard,
+                ) { model.update { it.copy(systemKeyboard = !it.systemKeyboard) } }
+            }
+            // The home screen has nothing to undo.
+            if (tab != Tab.HOME) {
+                Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    UndoButtons(model, settings, tab)
+                }
             }
         } else {
             IconKey(R.drawable.ic_back, "Back", settings, Modifier.align(Alignment.CenterStart)) { onPage(page) }
@@ -144,6 +143,12 @@ private fun UndoButtons(model: AppViewModel, settings: Settings, tab: Tab) {
         canRedo = model.canRedoSolver
         undo = { model.undoSolver() }
         redo = { model.redoSolver() }
+    } else if (tab == Tab.CALCULATOR && model.mode == CalcMode.VENN) {
+        // Sets are typed into text boxes, which undo for themselves.
+        canUndo = false
+        canRedo = false
+        undo = {}
+        redo = {}
     } else if (tab == Tab.CALCULATOR && model.mode == CalcMode.STATISTICS) {
         canUndo = model.canUndoStatistics
         canRedo = model.canRedoStatistics

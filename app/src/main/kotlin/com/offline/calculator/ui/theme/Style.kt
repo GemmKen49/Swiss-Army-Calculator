@@ -37,6 +37,12 @@ object Style {
         KeyShape.SQUARE -> RoundedCornerShape(percent = 10)
     }
 
+    /** Outline of the home-screen cards; a full circle would cut into the text. */
+    fun cardShape(shape: KeyShape): Shape = when (shape) {
+        KeyShape.CIRCLE, KeyShape.ROUNDED -> RoundedCornerShape(24.dp)
+        KeyShape.SQUARE -> RoundedCornerShape(6.dp)
+    }
+
     val graphColors = listOf(
         Color(0xFF2979FF), Color(0xFFE53935), Color(0xFF43A047),
         Color(0xFFFB8C00), Color(0xFF8E24AA), Color(0xFF00ACC1),

@@ -117,4 +117,19 @@ class GraphLineTest {
         assertEquals(prefs, StatsPrefs.decode(StatsPrefs.encode(prefs)))
         assertNull(StatsPrefs.decode("").get("anything"))
     }
+
+    @Test
+    fun equationsInXAndY() {
+        val circle = RelationText.parts("x*x+y*y=10")!!
+        assertEquals(Relation.EQUAL, circle.relation)
+        assertEquals("x*x+y*y", circle.left)
+        assertEquals("10", circle.right)
+        assertTrue(RelationText.usesY(circle.left))
+        assertTrue(!RelationText.isPlainLeft(circle.left, names))
+        assertTrue(RelationText.isPlainLeft("y", names))
+        assertTrue(RelationText.isPlainLeft("", names))
+        assertTrue(RelationText.usesY("y>x"))
+        assertTrue(!RelationText.usesY("sqrt(x)+cosy"))
+        assertEquals(null, RelationText.parts("x*x"))
+    }
 }

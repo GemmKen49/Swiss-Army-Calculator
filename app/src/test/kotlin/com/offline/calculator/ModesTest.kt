@@ -54,7 +54,7 @@ class ModesTest {
         assertTrue("Σ" in labels && "CONST" in labels && "e" !in labels && "log▫" !in labels)
         assertEquals("log▫", key("log").shiftLabel)
         assertEquals("CLR", key("DEL").shiftLabel)
-        assertEquals("MODE", key("AC").shiftLabel)
+        assertEquals("", key("AC").shiftLabel)
         assertEquals("", key("ENG").shiftLabel)
         assertEquals("", key("7").shiftLabel)
         assertTrue(ScientificKeys.constants.any { it.first.startsWith("e ") })

@@ -9,6 +9,7 @@ import com.offline.calculator.matrix.MatrixState
 import com.offline.calculator.matrix.MatrixValue
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MatrixTest {
@@ -104,5 +105,30 @@ class MatrixTest {
         assertEquals("9", state.grids[2].text(0, 0))
         assertEquals(2, state.selected)
         assertEquals("A+C", state.expression)
+    }
+
+    @Test
+    fun bareOperationsUseTheCurrentMatrix() {
+        val a = Matrix(2, 2, listOf(1.0, 2.0, 3.0, 4.0))
+        val b = Matrix(2, 2, listOf(2.0, 0.0, 0.0, 2.0))
+        val names = { c: Char -> if (c == 'A') a else if (c == 'B') b else throw CalcException("no $c") }
+        fun grid(text: String, current: Char) = (MatrixMath.evaluate(text, current, names) as MatrixValue.Grid).matrix
+        fun number(text: String, current: Char) = (MatrixMath.evaluate(text, current, names) as MatrixValue.Number).value
+        assertEquals(a.inverse().tidied(), grid("⁻¹", 'A'))
+        assertEquals(b.inverse().tidied(), grid("⁻¹", 'B'))
+        assertEquals(a.transpose(), grid("ᵀ", 'A'))
+        assertEquals(a * a, grid("^2", 'A'))
+        assertEquals(-2.0, number("det()", 'A'), 1e-9)
+        assertEquals(-2.0, number("det", 'A'), 1e-9)
+        assertEquals(4.0, number("det(", 'B'), 1e-9)
+        assertEquals(a * b.inverse().tidied(), grid("A×B⁻¹", 'A'))
+        assertEquals(a * a.inverse().tidied(), grid("A×⁻¹", 'A'))
+        assertEquals(-2.0, number("2×det", 'A') / 2, 1e-9)
+        try {
+            MatrixMath.evaluate("⁻¹", null, names)
+            org.junit.Assert.fail()
+        } catch (e: CalcException) {
+            assertTrue(e.message!!.contains("Pick a matrix"))
+        }
     }
 }

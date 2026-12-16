@@ -63,6 +63,8 @@ import com.offline.calculator.mathedit.Node
 import com.offline.calculator.ui.common.KeyAction
 import com.offline.calculator.ui.common.KeypadField
 import com.offline.calculator.ui.common.ScientificKeypad
+import com.offline.calculator.ui.common.SimpleKeypad
+import com.offline.calculator.ui.common.PanelKey
 import com.offline.calculator.ui.common.Sideways
 import com.offline.calculator.ui.common.applyKey
 import com.offline.calculator.ui.common.applyNumberKey
@@ -72,14 +74,13 @@ private const val CALCULATION = -1
 
 private fun matrixKey(label: String, code: String = label) = SciKey(label, Cmd.Type(Node.Token(label, code)))
 
-/** The extra row above the number pad. */
-private val matrixRow = listOf(
-    matrixKey("Ans"), matrixKey("det", "det("), matrixKey("x⁻¹", "⁻¹"), matrixKey("xᵀ", "ᵀ"), matrixKey("^"),
-    SciKey("=", Cmd.Equals, tone = Tone.EQUALS),
+/** Keys on the bar above the number pad; they always type into the calculation line. */
+private val matrixBar = listOf(
+    matrixKey("det", "det("), matrixKey("x⁻¹", "⁻¹"), matrixKey("xᵀ", "ᵀ"), matrixKey("^"), matrixKey("("), matrixKey(")"),
 )
 
 /** Pieces that DEL removes in one go. */
-private val pieces = listOf("det(", "Ans", "⁻¹")
+private val pieces = listOf("det(", "Ans", "ans", "⁻¹")
 
 /** Fill in matrices (A, B, C to start with; add more or rename them), then calculate with them. */
 @Composable
@@ -140,7 +141,7 @@ fun MatrixScreen(model: AppViewModel, settings: Settings, panelHeight: Dp) {
             return
         }
         // Matrix keys always go to the calculation line.
-        val to = if (key in matrixRow) CALCULATION else focused
+        val to = if (key in matrixBar || key.label == "Ans") CALCULATION else focused
         val field = if (to == focused) value(to) else TextFieldValue(text(to), TextRange(text(to).length))
         target = to
         val before = field.text.take(field.selection.start)
@@ -253,11 +254,10 @@ fun MatrixScreen(model: AppViewModel, settings: Settings, panelHeight: Dp) {
             }
         }
         if (!settings.systemKeyboard) {
-            // The matrix keys use the space of the SHIFT / ALPHA row on other screens.
-            ScientificKeypad(
-                listOf(matrixRow) + ScientificKeys.converter, settings, ::press,
-                Modifier.fillMaxWidth().height(panelHeight),
-            )
+            // The bar takes the place of the SHIFT / ALPHA row, so the keys are as tall as everywhere else.
+            SimpleKeypad(model, settings, ScientificKeys.matrix, ::press, panelHeight) {
+                matrixBar.forEach { key -> PanelKey(settings, key.label) { press(key) } }
+            }
         }
     }
 }

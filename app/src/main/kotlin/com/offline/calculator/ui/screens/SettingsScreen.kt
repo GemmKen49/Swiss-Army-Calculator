@@ -64,7 +64,10 @@ fun SettingsScreen(model: AppViewModel, settings: Settings) {
 
         TextButton(onClick = {
             model.update {
-                Settings(angleMode = it.angleMode, functionKeys = it.functionKeys, systemKeyboard = it.systemKeyboard)
+                Settings(
+                    angleMode = it.angleMode, functionKeys = it.functionKeys,
+                    systemKeyboard = it.systemKeyboard, keypadCollapsed = it.keypadCollapsed,
+                )
             }
         }) { Text("Reset appearance") }
     }

@@ -57,6 +57,7 @@ import com.offline.calculator.mathedit.Node
 import com.offline.calculator.ui.common.ExpressionField
 import com.offline.calculator.ui.common.IconKey
 import com.offline.calculator.ui.common.ScientificKeypad
+import com.offline.calculator.ui.common.SimpleKeypad
 import com.offline.calculator.ui.common.Sideways
 import com.offline.calculator.ui.common.ToolbarHeight
 import com.offline.calculator.ui.common.applyNumberKey
@@ -215,8 +216,12 @@ fun ConverterScreen(model: AppViewModel, settings: Settings, panelHeight: Dp) {
         } else {
             Column(Modifier.fillMaxSize()) {
                 Fields(Modifier.weight(1f).fillMaxWidth())
-                // No SHIFT / ALPHA row here, so the keys are exactly as tall as on the other screens.
-                if (showKeys) Keys(Modifier.fillMaxWidth().height(panelHeight - ToolbarHeight))
+                if (showKeys) {
+                    SimpleKeypad(
+                        model, settings, if (bases) baseKeys(fromBase) else ScientificKeys.converter,
+                        if (bases) ::pressBase else ::press, panelHeight,
+                    )
+                }
             }
         }
     }

@@ -55,7 +55,11 @@ The angle button on the plot switches that tab between DEG, RAD and GRA.
   Android will not install an update over the existing app.
 
 ## Modes, memories and number bases
-- SHIFT AC chooses the mode: Calculator, Equation solver, Matrices or Statistics.
+- The app opens on **Home**, a list of everything it can do in two columns. The home icon at the top left
+  (beside the keyboard icon) returns there; the bottom navigation bar is gone.
+- The **Mode** button at the top right of Calculate switches between Calculator, Equation solver, Matrices,
+  Statistics and Venn diagram. (SHIFT AC no longer opens modes.)
+- The small ▾ / ▴ key at the end of each keypad's top bar collapses or opens the keypad; it is remembered.
 - **Equation solver**: a setup screen comes first. Pick the type (polynomial, simultaneous or any equation)
   and the degree or number of unknowns from drop-downs (degree up to 10, up to 10 unknowns), then Create.
   Each equation is a row of boxes in a sideways scroller, with a delete icon at its top right and
@@ -64,7 +68,11 @@ The angle button on the plot switches that tab between DEG, RAD and GRA.
   "Any equation" also does plain calculations, and solves polynomials exactly.
 - **Matrices**: tabs along the top create, rename and remove matrices (up to 10, up to 6×6, capital-letter names).
   "Insert matrix" pops up a list of matrices to type into the calculation. Operations: + − ×, powers,
-  det, inverse, transpose.
+  det, inverse, transpose. A bare `⁻¹`, `ᵀ`, `^` or `det(` uses the matrix you are in (in matrix B, `⁻¹` means B⁻¹).
+  The keypad has Ans and = ; ( and ) sit in its top bar.
+- **Venn diagram**: 2, 3 or 4 sets, typed as comma-separated elements. Pinch to zoom, drag to pan, tap a region
+  to list its elements. Union, intersection, differences and symmetric differences are under "Results".
+  Up to 500 elements per set; elements are compared as text, numbers by value.
 - **Statistics**: one list with results and quartiles, charts, and normal and binomial probability.
   The histogram and box plot open on a set-up (start, end and step; blank is automatic); tap a histogram bar to
   list its values. The box plot's Q1 and Q3 share one row. Scatter has x and y ranges, and tapping a point shows
@@ -79,6 +87,9 @@ labels beside traced points,
 minimum and maximum under "Key points", and save as image (Pictures/Calculator).
 
 ## Graph functions
+- Equations in x and y work too, e.g. `x²+y²=10` or `y²=x`: type `y` with the ALPHA keyboard. With `<`, `>`, `≤`
+  or `≥` the region is shaded. They need a standard plot (not radial); tables, key points and tracing use
+  ordinary functions of x only.
 - **+ Function** asks for a name (blank gives y1, y2 …) and a colour (blank is automatic; tap the swatch for a
   triangle colour wheel). Rows show the name and a colon, e.g. `y1:`. Tap the name to change it later.
 - **+ Slider** sits to the left of **+ Function**.
