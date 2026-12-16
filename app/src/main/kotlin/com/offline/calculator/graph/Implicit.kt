@@ -17,6 +17,8 @@ class ImplicitGrid(
     val nx: Int,
     val ny: Int,
     private val values: DoubleArray,
+    /** The equation itself, used to place the curve exactly where it crosses a grid line. */
+    private val source: ((Double, Double) -> Double)? = null,
 ) {
     private fun at(i: Int, j: Int) = values[j * (nx + 1) + i]
     private fun x(i: Int) = xMin + (xMax - xMin) * i / nx
@@ -35,13 +37,27 @@ class ImplicitGrid(
             val x1 = x(i + 1)
             val y0 = y(j)
             val y1 = y(j + 1)
-            // Where along an edge F changes sign, or null if it does not.
-            fun cross(a: Double, b: Double): Double? =
-                if ((a < 0) == (b < 0) || a == b) null else (a / (a - b)).coerceIn(0.0, 1.0)
-            val bottom = cross(v00, v10)?.let { doubleArrayOf(x0 + (x1 - x0) * it, y0) }
-            val right = cross(v10, v11)?.let { doubleArrayOf(x1, y0 + (y1 - y0) * it) }
-            val top = cross(v01, v11)?.let { doubleArrayOf(x0 + (x1 - x0) * it, y1) }
-            val left = cross(v00, v01)?.let { doubleArrayOf(x0, y0 + (y1 - y0) * it) }
+            // Where along an edge F changes sign, or null if it does not. Straight-line guessing is
+            // inaccurate where F bends sharply (as at the middle of y² = x²), so the guess is refined.
+            fun cross(a: Double, b: Double, ax: Double, ay: Double, bx: Double, by: Double): Double? {
+                if ((a < 0) == (b < 0) || a == b) return null
+                val guess = (a / (a - b)).coerceIn(0.0, 1.0)
+                val f = source ?: return guess
+                var lo = 0.0
+                var hi = 1.0
+                val negativeAtLo = a < 0
+                repeat(16) {
+                    val mid = (lo + hi) / 2
+                    val value = f(ax + (bx - ax) * mid, ay + (by - ay) * mid)
+                    if (!value.isFinite()) return guess
+                    if ((value < 0) == negativeAtLo) lo = mid else hi = mid
+                }
+                return (lo + hi) / 2
+            }
+            val bottom = cross(v00, v10, x0, y0, x1, y0)?.let { doubleArrayOf(x0 + (x1 - x0) * it, y0) }
+            val right = cross(v10, v11, x1, y0, x1, y1)?.let { doubleArrayOf(x1, y0 + (y1 - y0) * it) }
+            val top = cross(v01, v11, x0, y1, x1, y1)?.let { doubleArrayOf(x0 + (x1 - x0) * it, y1) }
+            val left = cross(v00, v01, x0, y0, x0, y1)?.let { doubleArrayOf(x0, y0 + (y1 - y0) * it) }
             fun join(a: DoubleArray?, b: DoubleArray?) {
                 if (a != null && b != null) out += CurvePiece(a[0], a[1], b[0], b[1])
             }
@@ -49,8 +65,17 @@ class ImplicitGrid(
             if (found.size == 2) {
                 join(found[0], found[1])
             } else if (found.size == 4) {
-                // Two corners are cut off; the middle decides which two.
-                val centre = (v00 + v10 + v11 + v01) / 4
+                val f = source
+                val middle = if (f != null) f((x0 + x1) / 2, (y0 + y1) / 2) else Double.NaN
+                val corners = (abs(v00) + abs(v10) + abs(v11) + abs(v01)) / 4
+                if (f != null && middle.isFinite() && abs(middle) <= 0.15 * corners) {
+                    // Two curves cross inside this cell, like the lines of y² = x²: meet at the crossing.
+                    val (sx, sy) = crossing(f, x0, x1, y0, y1)
+                    found.forEach { out += CurvePiece(it[0], it[1], sx, sy) }
+                    continue
+                }
+                // Otherwise two corners are cut off; the middle decides which two.
+                val centre = if (middle.isFinite()) middle else (v00 + v10 + v11 + v01) / 4
                 if ((centre < 0) == (v00 < 0)) {
                     join(bottom, right)
                     join(top, left)
@@ -61,6 +86,30 @@ class ImplicitGrid(
             }
         }
         return out
+    }
+
+    /** The point of a cell where |F| is smallest, found by narrowing a small search around it. */
+    private fun crossing(f: (Double, Double) -> Double, xa: Double, xb: Double, ya: Double, yb: Double): Pair<Double, Double> {
+        var left = xa
+        var right = xb
+        var bottom = ya
+        var top = yb
+        var bestX = (xa + xb) / 2
+        var bestY = (ya + yb) / 2
+        repeat(4) {
+            var best = Double.MAX_VALUE
+            for (i in 0..6) for (j in 0..6) {
+                val x = left + (right - left) * i / 6
+                val y = bottom + (top - bottom) * j / 6
+                val v = abs(f(x, y))
+                if (v.isFinite() && v < best) { best = v; bestX = x; bestY = y }
+            }
+            val w = (right - left) / 6
+            val h = (top - bottom) / 6
+            left = bestX - w; right = bestX + w
+            bottom = bestY - h; top = bestY + h
+        }
+        return bestX to bestY
     }
 
     /** Cells (row by row, nx wide) where [relation] holds, judged at each cell's middle. */
@@ -104,7 +153,7 @@ class ImplicitGrid(
             for (j in 0..ny) for (i in 0..nx) {
                 values[j * (nx + 1) + i] = f(x0 + (x1 - x0) * i / nx, y0 + (y1 - y0) * j / ny)
             }
-            return ImplicitGrid(x0, x1, y0, y1, nx, ny, values)
+            return ImplicitGrid(x0, x1, y0, y1, nx, ny, values) { x, y -> f(x, y) }
         }
     }
 }

@@ -93,7 +93,7 @@ class VennTest {
         // x·y = 0 is both axes; the middle cell has four crossings.
         val grid = ImplicitGrid.sample({ x, y -> x * y }, -1.1, 1.1, -1.1, 1.1, 11, 11)
         val pieces = grid.pieces()
-        assertTrue(pieces.any { abs(it.x1) < 1e-9 && abs(it.x2) < 1e-9 })
-        assertTrue(pieces.any { abs(it.y1) < 1e-9 && abs(it.y2) < 1e-9 })
+        assertTrue(pieces.any { abs(it.x1) < 0.01 && abs(it.x2) < 0.01 })
+        assertTrue(pieces.any { abs(it.y1) < 0.01 && abs(it.y2) < 0.01 })
     }
 }

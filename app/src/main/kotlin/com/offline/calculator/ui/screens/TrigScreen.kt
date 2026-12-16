@@ -2,12 +2,9 @@ package com.offline.calculator.ui.screens
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -38,9 +35,34 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import com.offline.calculator.R
+import com.offline.calculator.ui.common.IconKey
+import com.offline.calculator.ui.common.LabelKey
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.log10
+import kotlin.math.pow
 import com.offline.calculator.AppViewModel
 import com.offline.calculator.data.Settings
 import com.offline.calculator.engine.CalcException
@@ -71,14 +93,19 @@ fun TrigScreen(model: AppViewModel, settings: Settings) {
     val page = TrigPage.entries.firstOrNull { it.name == model.statPref("trig.page", "CIRCLE") } ?: TrigPage.CIRCLE
     Column(Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 4.dp)) {
         ChoiceRow(TrigPage.entries, page, { it.label }, { model.setStatPref("trig.page", it.name) }, Modifier.fillMaxWidth())
-        Column(
-            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            when (page) {
-                TrigPage.CIRCLE -> CirclePage(model)
-                TrigPage.IDENTITIES -> IdentitiesPage(model)
-                TrigPage.CHECK -> CheckPage(model)
+        if (page == TrigPage.CIRCLE) {
+            // The circle is a space to move around in, so this page does not scroll.
+            CirclePage(model, settings, Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp))
+        } else {
+            Column(
+                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                when (page) {
+                    TrigPage.IDENTITIES -> IdentitiesPage(model)
+                    TrigPage.CHECK -> CheckPage(model)
+                    TrigPage.CIRCLE -> Unit
+                }
             }
         }
     }
@@ -86,11 +113,29 @@ fun TrigScreen(model: AppViewModel, settings: Settings) {
 
 private val specialAngles = listOf(0, 30, 45, 60, 90, 120, 135, 150, 180, 210, 225, 240, 270, 300, 315, 330)
 
+/** A grid spacing of 1, 2 or 5 times a power of ten. */
+private fun niceGrid(raw: Double): Double {
+    val magnitude = 10.0.pow(floor(log10(raw)))
+    val scaled = raw / magnitude
+    return magnitude * when {
+        scaled < 1.5 -> 1
+        scaled < 3.5 -> 2
+        scaled < 7.5 -> 5
+        else -> 10
+    }
+}
+
 @Composable
-private fun CirclePage(model: AppViewModel) {
+private fun CirclePage(model: AppViewModel, settings: Settings, modifier: Modifier) {
     val degrees = model.statPref("trig.deg", "30").toDoubleOrNull() ?: 30.0
-    val snap = model.statPref("trig.snap", "1") == "1"
     val inRadians = model.statPref("trig.unit", "DEG") == "RAD"
+    val snapText = model.statPref("trig.snapStep", "")
+    val lockSide = model.statPref("trig.lockX", "0") == "1"
+    val lockUpDown = model.statPref("trig.lockY", "0") == "1"
+    val lockZoom = model.statPref("trig.lockZ", "0") == "1"
+    val tangent = model.statPref("trig.tangent", "0") == "1"
+    val valuesOpen = model.statPref("trig.values", "0") == "1"
+    val detailsOpen = model.statPref("trig.details", "1") == "1"
     fun setAngle(value: Double) = model.setStatPref("trig.deg", value.toString())
 
     fun shown(value: Double) = NumberFormat.format(if (inRadians) Math.toRadians(value) else value, 10)
@@ -101,133 +146,360 @@ private fun CirclePage(model: AppViewModel) {
     }
 
     var field by remember { mutableStateOf(shown(degrees)) }
-    // The box follows the circle and the chips, unless it already says the same angle.
+    // The box follows the circle, unless it already says the same angle.
     LaunchedEffect(degrees, inRadians) {
         val typed = parse(field)
         if (typed == null || abs(typed - degrees) > 1e-9) field = shown(degrees)
     }
+    // A step in the unit on screen; blank or unreadable means the handle moves freely.
+    val snapStep = if (snapText.isBlank()) null else parse(snapText)?.takeIf { it > 1e-9 }
+    val latestSnap by rememberUpdatedState(snapStep)
+    val latestRadians by rememberUpdatedState(inRadians)
 
-    ChoiceRow(listOf(false, true), inRadians, { if (it) "Radians" else "Degrees" }, { model.setStatPref("trig.unit", if (it) "RAD" else "DEG") })
-    OutlinedTextField(
-        value = field,
-        onValueChange = { text ->
-            field = text
-            parse(text)?.let { setAngle(it) }
-        },
-        label = { Text(if (inRadians) "Angle in radians, e.g. π/6" else "Angle in degrees, e.g. 30") },
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Done),
-        modifier = Modifier.fillMaxWidth(),
-    )
-    val normal = UnitCircle.normalized(degrees)
-    ChoiceRow<Int?>(
-        specialAngles, specialAngles.firstOrNull { abs(normal - it) < 1e-9 }, { "${it}°" },
-        { it?.let { angle -> setAngle(angle.toDouble()) } },
-    )
-    ChoiceRow(listOf(true, false), snap, { if (it) "Snap to 15°" else "Free" }, { model.setStatPref("trig.snap", if (it) "1" else "0") })
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = field,
+                onValueChange = { text ->
+                    field = text
+                    parse(text)?.let { setAngle(it) }
+                },
+                modifier = Modifier.weight(1.6f),
+                label = { Text(if (inRadians) "Angle, e.g. π/6" else "Angle, e.g. 30") },
+                leadingIcon = {
+                    LabelKey(if (inRadians) "rad" else "deg", if (inRadians) "Radians, tap for degrees" else "Degrees, tap for radians", settings) {
+                        model.setStatPref("trig.unit", if (inRadians) "DEG" else "RAD")
+                    }
+                },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Done),
+            )
+            OutlinedTextField(
+                value = snapText,
+                onValueChange = { model.setStatPref("trig.snapStep", it.take(14)) },
+                modifier = Modifier.weight(1f),
+                label = { Text("Snap") },
+                placeholder = { Text("free") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Done),
+            )
+        }
 
-    val colors = MaterialTheme.colorScheme
-    val cosColor = Style.graphColors[0]
-    val sinColor = Style.graphColors[1]
-    val measurer = rememberTextMeasurer()
+        val colors = MaterialTheme.colorScheme
+        val cosColor = Style.graphColors[0]
+        val sinColor = Style.graphColors[1]
+        val measurer = rememberTextMeasurer()
+        var zoom by remember { mutableStateOf(1f) }
+        var panX by remember { mutableStateOf(0f) }
+        var panY by remember { mutableStateOf(0f) }
+        var askLock by remember { mutableStateOf(false) }
+        val latestDegrees by rememberUpdatedState(degrees)
+        val latestLocks by rememberUpdatedState(Triple(lockSide, lockUpDown, lockZoom))
+        val density = LocalDensity.current
 
-    fun pick(at: Offset, size: IntSize) {
-        var angle = Math.toDegrees(atan2((size.height / 2f - at.y).toDouble(), (at.x - size.width / 2f).toDouble()))
-        angle = UnitCircle.normalized(angle)
-        angle = if (snap) (angle / 15).roundToInt() * 15.0 else (angle * 10).roundToInt() / 10.0
-        setAngle(UnitCircle.normalized(angle))
-    }
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
+            val boxWidth = with(density) { maxWidth.toPx() }
+            val boxHeight = with(density) { maxHeight.toPx() }
 
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        Canvas(
-            Modifier.widthIn(max = 360.dp).fillMaxWidth().aspectRatio(1f)
-                .pointerInput(snap) { detectDragGestures(onDragStart = { pick(it, size) }, onDrag = { change, _ -> pick(change.position, size) }) }
-                .pointerInput(snap) { detectTapGestures { pick(it, size) } },
-        ) {
-            val centre = Offset(size.width / 2, size.height / 2)
-            val radius = min(size.width, size.height) * 0.34f
-            val faint = colors.outlineVariant
-            drawLine(faint, Offset(0f, centre.y), Offset(size.width, centre.y), 1.dp.toPx())
-            drawLine(faint, Offset(centre.x, 0f), Offset(centre.x, size.height), 1.dp.toPx())
-            drawCircle(colors.outline, radius, centre, style = Stroke(1.5.dp.toPx()))
+            Canvas(
+                Modifier.fillMaxSize().pointerInput(Unit) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val w = size.width.toFloat()
+                        val h = size.height.toFloat()
+                        val unit = min(w, h) * 0.34f
+                        fun centre() = Offset(w / 2 + panX, h / 2 + panY)
 
-            val small = TextStyle(color = colors.onSurfaceVariant, fontSize = 10.sp, textAlign = TextAlign.Center)
-            specialAngles.forEach { a ->
-                val r = Math.toRadians(a.toDouble())
-                val dx = cos(r).toFloat()
-                val dy = -sin(r).toFloat()
-                drawLine(
-                    colors.outline,
-                    Offset(centre.x + dx * (radius - 4.dp.toPx()), centre.y + dy * (radius - 4.dp.toPx())),
-                    Offset(centre.x + dx * (radius + 4.dp.toPx()), centre.y + dy * (radius + 4.dp.toPx())),
-                    1.dp.toPx(),
+                        fun handle(): Offset {
+                            val r = Math.toRadians(latestDegrees)
+                            return Offset(centre().x + unit * zoom * cos(r).toFloat(), centre().y - unit * zoom * sin(r).toFloat())
+                        }
+
+                        fun pick(at: Offset) {
+                            var angle = Math.toDegrees(atan2((centre().y - at.y).toDouble(), (at.x - centre().x).toDouble()))
+                            angle = UnitCircle.normalized(angle)
+                            val step = latestSnap?.let { if (latestRadians) Math.toDegrees(it) else it }
+                            angle = if (step != null) (angle / step).roundToInt() * step else (angle * 10).roundToInt() / 10.0
+                            setAngle(UnitCircle.normalized(angle))
+                        }
+
+                        val (lockX, lockY, lockZ) = latestLocks
+                        fun transform(focus: Offset, pan: Offset, zoomChange: Float) {
+                            val z = if (lockZ) 1f else zoomChange
+                            val next = (zoom * z).coerceIn(0.15f, 80f)
+                            val factor = next / zoom
+                            // The spot under the fingers stays put while zooming; a locked direction does not move.
+                            val fx = if (lockX) centre().x else focus.x
+                            val fy = if (lockY) centre().y else focus.y
+                            val nx = fx + (centre().x - fx) * factor + (if (lockX) 0f else pan.x)
+                            val ny = fy + (centre().y - fy) * factor + (if (lockY) 0f else pan.y)
+                            zoom = next
+                            panX = nx - w / 2
+                            panY = ny - h / 2
+                        }
+
+                        // A finger that starts on the handle turns it round the circle; anywhere else it moves the view.
+                        val onHandle = (down.position - handle()).getDistance() < 32.dp.toPx()
+                        var travelled = Offset.Zero
+                        do {
+                            val event = awaitPointerEvent()
+                            val pressed = event.changes.filter { it.pressed }
+                            if (pressed.size >= 2) {
+                                transform(event.calculateCentroid(), event.calculatePan(), event.calculateZoom())
+                                event.changes.forEach { if (it.positionChanged()) it.consume() }
+                            } else if (pressed.size == 1) {
+                                val change = pressed[0]
+                                val delta = change.positionChange()
+                                travelled += delta
+                                if (onHandle) {
+                                    pick(change.position)
+                                    change.consume()
+                                } else if (delta != Offset.Zero) {
+                                    transform(change.position, delta, 1f)
+                                    change.consume()
+                                }
+                            }
+                        } while (event.changes.any { it.pressed })
+                        // A tap on empty space points the hand there.
+                        if (!onHandle && travelled.getDistance() < viewConfiguration.touchSlop) pick(down.position)
+                    }
+                },
+            ) {
+                val unit = min(size.width, size.height) * 0.34f * zoom
+                val centre = Offset(size.width / 2 + panX, size.height / 2 + panY)
+                fun sx(x: Double) = centre.x + (x * unit).toFloat()
+                fun sy(y: Double) = centre.y - (y * unit).toFloat()
+                val faint = colors.outlineVariant
+                val labelStyle = TextStyle(color = colors.onSurfaceVariant, fontSize = 10.sp)
+
+                // Grid and axis numbers, spaced like the graph's.
+                val step = niceGrid(44.dp.toPx() / unit.toDouble())
+                val xMin = (0 - centre.x) / unit.toDouble()
+                val xMax = (size.width - centre.x) / unit.toDouble()
+                val yMax = centre.y / unit.toDouble()
+                val yMin = (centre.y - size.height) / unit.toDouble()
+                fun clean(v: Double) = if (abs(v) < step * 1e-9) 0.0 else v
+                var k = ceil(xMin / step).toLong()
+                var drawn = 0
+                while (k * step <= xMax && drawn++ < 150) {
+                    val x = clean(k * step)
+                    val axis = x == 0.0
+                    drawLine(if (axis) colors.onSurfaceVariant else faint, Offset(sx(x), 0f), Offset(sx(x), size.height), if (axis) 1.5.dp.toPx() else 1f)
+                    if (!axis) {
+                        val text = measurer.measure(NumberFormat.format(x, 6), labelStyle)
+                        val top = sy(0.0).coerceIn(0f, (size.height - text.size.height).coerceAtLeast(0f))
+                        drawText(text, topLeft = Offset(sx(x) + 2, top + 2))
+                    }
+                    k++
+                }
+                k = ceil(yMin / step).toLong()
+                drawn = 0
+                while (k * step <= yMax && drawn++ < 150) {
+                    val y = clean(k * step)
+                    val axis = y == 0.0
+                    drawLine(if (axis) colors.onSurfaceVariant else faint, Offset(0f, sy(y)), Offset(size.width, sy(y)), if (axis) 1.5.dp.toPx() else 1f)
+                    if (!axis) {
+                        val text = measurer.measure(NumberFormat.format(y, 6), labelStyle)
+                        val left = sx(0.0).coerceIn(0f, (size.width - text.size.width).coerceAtLeast(0f))
+                        drawText(text, topLeft = Offset(left + 3, sy(y) + 1))
+                    }
+                    k++
+                }
+
+                drawCircle(colors.outline, unit, centre, style = Stroke(1.5.dp.toPx()))
+                if (unit > 90.dp.toPx()) {
+                    val small = labelStyle.copy(textAlign = TextAlign.Center)
+                    specialAngles.forEach { a ->
+                        val rr = Math.toRadians(a.toDouble())
+                        val dx = cos(rr).toFloat()
+                        val dy = -sin(rr).toFloat()
+                        drawLine(
+                            colors.outline,
+                            Offset(centre.x + dx * (unit - 4.dp.toPx()), centre.y + dy * (unit - 4.dp.toPx())),
+                            Offset(centre.x + dx * (unit + 4.dp.toPx()), centre.y + dy * (unit + 4.dp.toPx())),
+                            1.dp.toPx(),
+                        )
+                        val label = measurer.measure("$a°\n${UnitCircle.radiansText(a.toDouble())}", small)
+                        val at = Offset(centre.x + dx * (unit + 28.dp.toPx()), centre.y + dy * (unit + 28.dp.toPx()))
+                        drawText(label, topLeft = Offset(at.x - label.size.width / 2f, at.y - label.size.height / 2f))
+                    }
+                }
+
+                val normal = UnitCircle.normalized(degrees)
+                val r = Math.toRadians(degrees)
+                val point = Offset(centre.x + unit * cos(r).toFloat(), centre.y - unit * sin(r).toFloat())
+                val foot = Offset(point.x, centre.y)
+                if (tangent) {
+                    // Perpendicular to the hand, running right across the view.
+                    val reach = (size.width + size.height) * 4
+                    val along = Offset(-sin(r).toFloat(), -cos(r).toFloat())
+                    drawLine(
+                        colors.tertiary, point - along * reach, point + along * reach, 2.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 10f)),
+                    )
+                }
+                drawLine(cosColor, centre, foot, 3.dp.toPx())
+                drawLine(sinColor, foot, point, 3.dp.toPx())
+                drawLine(colors.primary, centre, point, 2.dp.toPx())
+                val arc = unit * 0.25f
+                drawArc(
+                    colors.primary, 0f, -normal.toFloat(), false,
+                    Offset(centre.x - arc, centre.y - arc), Size(arc * 2, arc * 2), style = Stroke(2.dp.toPx()),
                 )
-                val label = measurer.measure("$a°\n${UnitCircle.radiansText(a.toDouble())}", small)
-                val at = Offset(centre.x + dx * (radius + 28.dp.toPx()), centre.y + dy * (radius + 28.dp.toPx()))
-                drawText(label, topLeft = Offset(at.x - label.size.width / 2f, at.y - label.size.height / 2f))
+                val tag = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                if (abs(point.x - centre.x) > 24.dp.toPx()) {
+                    val text = measurer.measure("cos", tag.copy(color = cosColor))
+                    val above = sin(r) < 0
+                    drawText(text, topLeft = Offset((centre.x + foot.x) / 2 - text.size.width / 2f, if (above) centre.y - text.size.height - 2.dp.toPx() else centre.y + 2.dp.toPx()))
+                }
+                if (abs(point.y - centre.y) > 24.dp.toPx()) {
+                    val text = measurer.measure("sin", tag.copy(color = sinColor))
+                    val left = cos(r) < 0
+                    drawText(text, topLeft = Offset(if (left) point.x - text.size.width - 4.dp.toPx() else point.x + 4.dp.toPx(), (centre.y + point.y) / 2 - text.size.height / 2f))
+                }
+
+                // The handle: a round button with a four-way arrow, always sitting on the circle.
+                drawCircle(colors.primary, 15.dp.toPx(), point)
+                val arm = 8.dp.toPx()
+                val head = 3.5.dp.toPx()
+                val ink = colors.onPrimary
+                listOf(Offset(1f, 0f), Offset(-1f, 0f), Offset(0f, 1f), Offset(0f, -1f)).forEach { d ->
+                    val tip = point + d * arm
+                    val side = Offset(-d.y, d.x)
+                    drawLine(ink, point, tip, 1.8.dp.toPx())
+                    drawLine(ink, tip, tip - d * head + side * head, 1.8.dp.toPx())
+                    drawLine(ink, tip, tip - d * head - side * head, 1.8.dp.toPx())
+                }
             }
 
-            val r = Math.toRadians(degrees)
-            val point = Offset(centre.x + radius * cos(r).toFloat(), centre.y - radius * sin(r).toFloat())
-            val foot = Offset(point.x, centre.y)
-            drawLine(cosColor, centre, foot, 3.dp.toPx())
-            drawLine(sinColor, foot, point, 3.dp.toPx())
-            drawLine(colors.primary, centre, point, 2.dp.toPx())
-            val arc = radius * 0.25f
-            drawArc(
-                colors.primary, 0f, -normal.toFloat(), false,
-                Offset(centre.x - arc, centre.y - arc), Size(arc * 2, arc * 2), style = Stroke(2.dp.toPx()),
-            )
-            drawCircle(colors.primary, 6.dp.toPx(), point)
-            val tag = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            if (abs(point.x - centre.x) > 24.dp.toPx()) {
-                val text = measurer.measure("cos", tag.copy(color = cosColor))
-                val above = sin(r) < 0
-                drawText(text, topLeft = Offset((centre.x + foot.x) / 2 - text.size.width / 2f, if (above) centre.y - text.size.height - 2.dp.toPx() else centre.y + 2.dp.toPx()))
+            Column(Modifier.align(Alignment.TopEnd).padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                IconKey(R.drawable.ic_lock, "Lock the view", settings, selected = lockSide || lockUpDown || lockZoom) { askLock = true }
+                IconKey(R.drawable.ic_tangent, "Tangent line", settings, selected = tangent) {
+                    model.setStatPref("trig.tangent", if (tangent) "0" else "1")
+                }
+                IconKey(R.drawable.ic_values, "Values", settings, selected = valuesOpen) {
+                    model.setStatPref("trig.values", if (valuesOpen) "0" else "1")
+                }
+                IconKey(R.drawable.ic_reset, "Reset the view", settings) { zoom = 1f; panX = 0f; panY = 0f }
             }
-            if (abs(point.y - centre.y) > 24.dp.toPx()) {
-                val text = measurer.measure("sin", tag.copy(color = sinColor))
-                val left = cos(r) < 0
-                drawText(text, topLeft = Offset(if (left) point.x - text.size.width - 4.dp.toPx() else point.x + 4.dp.toPx(), (centre.y + point.y) / 2 - text.size.height / 2f))
-            }
-        }
-    }
 
-    Text("Drag around the circle, tap an angle above, or type one.", style = MaterialTheme.typography.bodySmall)
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Sideways(Modifier.fillMaxWidth()) {
-            Text("${UnitCircle.degreesText(degrees)} = ${UnitCircle.radiansText(degrees)} rad", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-        }
-        Sideways(Modifier.fillMaxWidth()) {
-            Text(
-                "${UnitCircle.quadrant(degrees)}, reference angle ${UnitCircle.degreesText(UnitCircle.referenceAngle(degrees))}",
-                maxLines = 1, softWrap = false,
-            )
-        }
-        Sideways(Modifier.fillMaxWidth()) {
-            Text(
-                "Same direction as ${UnitCircle.degreesText(degrees - 360)} and ${UnitCircle.degreesText(degrees + 360)}",
-                maxLines = 1, softWrap = false,
-            )
-        }
-    }
-    val values = UnitCircle.values(degrees)
-    Section("Values") {
-        values.forEach { v ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(v.name, Modifier.weight(0.5f), fontWeight = FontWeight.Bold)
-                Sideways(Modifier.weight(1.5f)) { Text(v.exact ?: "—", maxLines = 1, softWrap = false) }
-                Text(number(v.value), Modifier.weight(1.2f), textAlign = TextAlign.End, maxLines = 1)
+            if (valuesOpen) {
+                var x by remember { mutableStateOf(model.statPref("trig.vx", "24").toFloatOrNull() ?: 24f) }
+                var y by remember { mutableStateOf(model.statPref("trig.vy", "24").toFloatOrNull() ?: 24f) }
+                val values = UnitCircle.values(degrees)
+                Surface(
+                    Modifier.offset { IntOffset(x.roundToInt(), y.roundToInt()) }.widthIn(max = 270.dp),
+                    shape = MaterialTheme.shapes.medium,
+                    color = colors.surfaceContainerHigh,
+                    shadowElevation = 8.dp,
+                ) {
+                    Column(Modifier.padding(horizontal = 10.dp, vertical = 4.dp)) {
+                        Row(
+                            Modifier.fillMaxWidth().pointerInput(Unit) {
+                                detectDragGestures(
+                                    onDragEnd = {
+                                        model.setStatPref("trig.vx", x.toString())
+                                        model.setStatPref("trig.vy", y.toString())
+                                    },
+                                ) { change, drag ->
+                                    change.consume()
+                                    x = (x + drag.x).coerceIn(0f, (boxWidth - 120.dp.toPx()).coerceAtLeast(0f))
+                                    y = (y + drag.y).coerceIn(0f, (boxHeight - 48.dp.toPx()).coerceAtLeast(0f))
+                                }
+                            },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("⠿ Values", Modifier.weight(1f).padding(vertical = 10.dp), fontWeight = FontWeight.Bold)
+                            Text(
+                                "✕", Modifier.clickable { model.setStatPref("trig.values", "0") }.padding(horizontal = 10.dp, vertical = 10.dp),
+                            )
+                        }
+                        values.forEach { v ->
+                            Row(Modifier.fillMaxWidth().padding(vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(v.name, Modifier.width(36.dp), fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                Sideways(Modifier.weight(1f)) { Text(v.exact ?: "—", maxLines = 1, softWrap = false, fontSize = 13.sp) }
+                                Text(number(v.value), Modifier.padding(start = 6.dp), maxLines = 1, fontSize = 13.sp)
+                            }
+                        }
+                        val cosExact = values[1].exact
+                        val sinExact = values[0].exact
+                        Sideways(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                            Text(
+                                if (cosExact != null && sinExact != null) "Point ($cosExact, $sinExact)"
+                                else "Point (${number(values[1].value)}, ${number(values[0].value)})",
+                                maxLines = 1, softWrap = false, fontSize = 13.sp,
+                            )
+                        }
+                        if (tangent) {
+                            Sideways(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 6.dp)) {
+                                Text(
+                                    "Tangent: ${number(values[1].value)}x + ${number(values[0].value)}y = 1",
+                                    maxLines = 1, softWrap = false, fontSize = 13.sp, color = colors.tertiary,
+                                )
+                            }
+                        } else {
+                            Text("", Modifier.padding(bottom = 6.dp))
+                        }
+                    }
+                }
             }
         }
-        val sinExact = values[0].exact
-        val cosExact = values[1].exact
-        if (sinExact != null && cosExact != null) {
-            Sideways(Modifier.fillMaxWidth().padding(top = 4.dp)) {
-                Text("Point (cos, sin) = ($cosExact, $sinExact)", maxLines = 1, softWrap = false)
+
+        if (askLock) {
+            var side by remember { mutableStateOf(lockSide) }
+            var upDown by remember { mutableStateOf(lockUpDown) }
+            var zoomed by remember { mutableStateOf(lockZoom) }
+
+            @Composable
+            fun Check(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+                Row(Modifier.fillMaxWidth().clickable { onChange(!checked) }, verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = checked, onCheckedChange = onChange)
+                    Text(label)
+                }
             }
-        } else {
-            Text("Exact values are shown for multiples of 15°.", style = MaterialTheme.typography.bodySmall)
+            AlertDialog(
+                onDismissRequest = { askLock = false },
+                title = { Text("Lock view") },
+                text = {
+                    Column {
+                        Check("Lock sideways movement", side) { side = it }
+                        Check("Lock up and down movement", upDown) { upDown = it }
+                        Check("Lock zoom", zoomed) { zoomed = it }
+                        Text("The handle still turns round the circle.", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall)
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        model.setStatPref("trig.lockX", if (side) "1" else "0")
+                        model.setStatPref("trig.lockY", if (upDown) "1" else "0")
+                        model.setStatPref("trig.lockZ", if (zoomed) "1" else "0")
+                        askLock = false
+                    }) { Text("Apply") }
+                },
+                dismissButton = { TextButton(onClick = { askLock = false }) { Text("Cancel") } },
+            )
+        }
+
+        Section("Details", isOpen = detailsOpen, onToggle = { model.setStatPref("trig.details", if (detailsOpen) "0" else "1") }) {
+            Sideways(Modifier.fillMaxWidth()) {
+                Text("${UnitCircle.degreesText(degrees)} = ${UnitCircle.radiansText(degrees)} rad", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+            }
+            Sideways(Modifier.fillMaxWidth()) {
+                Text(
+                    "${UnitCircle.quadrant(degrees)}, reference angle ${UnitCircle.degreesText(UnitCircle.referenceAngle(degrees))}",
+                    maxLines = 1, softWrap = false,
+                )
+            }
+            Sideways(Modifier.fillMaxWidth()) {
+                Text(
+                    "Same direction as ${UnitCircle.degreesText(degrees - 360)} and ${UnitCircle.degreesText(degrees + 360)}",
+                    maxLines = 1, softWrap = false,
+                )
+            }
+            Text(
+                "Drag the round handle along the circle. Drag elsewhere to move, pinch to zoom, tap to point the hand.",
+                style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 8.dp),
+            )
         }
     }
 }

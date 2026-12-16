@@ -34,9 +34,14 @@ fun Section(
     color: Color? = null,
     onRemove: (() -> Unit)? = null,
     startOpen: Boolean = true,
+    /** When given, the caller keeps the open state (to remember it), and [onToggle] flips it. */
+    isOpen: Boolean? = null,
+    onToggle: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    var open by rememberSaveable(title) { mutableStateOf(startOpen) }
+    var local by rememberSaveable(title) { mutableStateOf(startOpen) }
+    val open = isOpen ?: local
+    val toggle = { if (onToggle != null) onToggle() else local = !local }
     Surface(
         Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
@@ -46,7 +51,7 @@ fun Section(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     "${if (open) "▾" else "▸"} $title",
-                    Modifier.weight(1f).clickable { open = !open }.padding(vertical = 12.dp),
+                    Modifier.weight(1f).clickable { toggle() }.padding(vertical = 12.dp),
                     color = color ?: MaterialTheme.colorScheme.onSurface,
                     style = MaterialTheme.typography.titleMedium,
                 )

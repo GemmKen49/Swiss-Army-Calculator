@@ -235,9 +235,11 @@ internal fun lineColor(style: LineStyle, index: Int) = style.color?.let { Color(
 fun GraphScreen(model: AppViewModel, settings: Settings, panelHeight: Dp) {
     val book = model.book
     val tab = book.tab
-    var mode by rememberSaveable(tab.id) {
-        mutableStateOf(if (tab.functions.lines.all { it.editor.isEmpty }) GraphMode.EDIT else GraphMode.PLOT)
-    }
+    // The panel you were on is kept for each tab, also after the app is closed.
+    val modeKey = "graph.mode.${tab.id}"
+    val mode = GraphMode.entries.firstOrNull { it.name == model.statPref(modeKey) }
+        ?: if (tab.functions.lines.all { it.editor.isEmpty }) GraphMode.EDIT else GraphMode.PLOT
+    fun showMode(next: GraphMode) = model.setStatPref(modeKey, next.name)
     val memories = model.notebook.variables
     val lines = tab.functions.lines
     val letters = tab.sliders.map { it.name }.toSet()
@@ -266,10 +268,10 @@ fun GraphScreen(model: AppViewModel, settings: Settings, panelHeight: Dp) {
         if (!tab.configured) {
             SetupPage(tab, "Create plot") { next ->
                 model.updateTab(tab.id) { next }
-                mode = GraphMode.EDIT
+                showMode(GraphMode.EDIT)
             }
         } else {
-            ChoiceRow(GraphMode.entries, mode, { it.label }, { mode = it }, Modifier.fillMaxWidth().padding(horizontal = 8.dp))
+            ChoiceRow(GraphMode.entries, mode, { it.label }, { showMode(it) }, Modifier.fillMaxWidth().padding(horizontal = 8.dp))
             val body = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp)
             when (mode) {
                 GraphMode.PLOT -> PlotView(model, settings, tab, plots, curves, body)
@@ -280,7 +282,7 @@ fun GraphScreen(model: AppViewModel, settings: Settings, panelHeight: Dp) {
                 GraphMode.SETUP -> Box(body) {
                     SetupPage(tab, "Apply") { next ->
                         model.updateTab(tab.id) { next }
-                        mode = GraphMode.PLOT
+                        showMode(GraphMode.PLOT)
                     }
                 }
             }

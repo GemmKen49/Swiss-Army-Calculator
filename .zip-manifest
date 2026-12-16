@@ -79,6 +79,7 @@ app/src/main/res/drawable/ic_settings.xml
 app/src/main/res/drawable/ic_swap.xml
 app/src/main/res/drawable/ic_tangent.xml
 app/src/main/res/drawable/ic_undo.xml
+app/src/main/res/drawable/ic_values.xml
 app/src/main/res/drawable/ic_zoom_in.xml
 app/src/main/res/drawable/ic_zoom_out.xml
 app/src/main/res/mipmap-anydpi/ic_launcher.xml

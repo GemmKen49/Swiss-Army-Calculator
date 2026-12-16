@@ -70,13 +70,17 @@ The angle button on the plot switches that tab between DEG, RAD and GRA.
   "Insert matrix" pops up a list of matrices to type into the calculation. Operations: + − ×, powers,
   det, inverse, transpose. A bare `⁻¹`, `ᵀ`, `^` or `det(` uses the matrix you are in (in matrix B, `⁻¹` means B⁻¹).
   The keypad has Ans and = ; ( and ) sit in its top bar.
-- **Trigonometry** (Home card): a unit circle you drag (snaps to 15°, or free), tap special angles or type an
-  angle in degrees or radians (`π/6` works). It shows the angle in both units, quadrant, reference angle, and
-  sin, cos, tan, csc, sec and cot as exact values (for multiples of 15°) and decimals. **Identities** lists
-  Pythagorean, reciprocal, negative-angle, complementary, supplementary, sum and difference, double, triple and
-  half angle, power-reduction, product-to-sum and sum-to-product identities, and tests both sides at your own
-  angles A and B. **Check** compares two expressions in x that you type, such as `sin(2*x)` and `2*sin(x)*cos(x)`,
-  at 13 angles. That is a numerical check, not a proof.
+- **Trigonometry** (Home card): the **Unit circle** page is a space like the graph's. Drag the round handle at the end
+  of the hand to turn it (it only moves along the circle), drag anywhere else to move the view, pinch to zoom, or tap
+  to point the hand. The angle box takes degrees or radians (`π/6` works); the unit button inside its left end switches
+  between them. **Snap** at its right is a step in that unit (blank is free). Buttons at the top right: lock
+  (sideways, up and down, zoom), tangent line, a floating **Values** window you can drag around (sin, cos, tan, csc,
+  sec, cot as exact values for multiples of 15° and as decimals, plus the point), and reset view. The **Details**
+  section (angle in both units, quadrant, reference angle, same-direction angles) folds away and is remembered.
+  **Identities** lists Pythagorean, reciprocal, negative-angle, complementary, supplementary, sum and difference,
+  double, triple and half angle, power-reduction, product-to-sum and sum-to-product identities, and tests both
+  sides at your own angles A and B. **Check** compares two expressions in x that you type, such as `sin(2*x)` and
+  `2*sin(x)*cos(x)`, at 13 angles. That is a numerical check, not a proof.
 - **Venn diagram**: 2, 3 or 4 sets, typed as comma-separated elements. Pinch to zoom, drag to pan, tap a region
   to list its elements. Union, intersection, differences and symmetric differences are under "Results".
   Up to 500 elements per set; elements are compared as text, numbers by value.
@@ -112,7 +116,7 @@ minimum and maximum under "Key points", and save as image (Pictures/Calculator).
 - **Display > Tap step** makes taps on the plot land only on multiples of the step.
 - The lock button on the plot locks sideways movement, up and down movement or zoom, and sets the centre.
 - Statistics > Plot on graph adds the list to the current graph as points (position, value), first 100.
-- Whether the sliders section is open or closed is remembered for each graph tab.
+- Whether the sliders section is open or closed, and which panel (Plot, Functions, …) you were on, is remembered for each graph tab.
 - Points can have a one-character label of your own (blank = A, B, C …); a label already in use is refused.
 - With sideways movement locked, a mostly sideways drag on the plot follows your finger as a trace, a mostly
   vertical drag still scrolls, and two fingers zoom.
