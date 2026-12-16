@@ -20,6 +20,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -28,6 +29,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
@@ -49,10 +52,12 @@ import com.offline.calculator.ui.common.KeyboardCapture
 import com.offline.calculator.ui.common.KeypadField
 import com.offline.calculator.ui.common.ScientificKeypad
 import com.offline.calculator.ui.common.SimpleKeypad
+import com.offline.calculator.ui.common.UnfocusWhen
 import com.offline.calculator.ui.common.keypadPanel
 import com.offline.calculator.ui.common.Sideways
 import com.offline.calculator.ui.common.ToolbarHeight
 import com.offline.calculator.ui.common.applyNumberKey
+import com.offline.calculator.ui.common.keysAway
 
 private const val COEFFICIENT_LETTERS = "abcdefghijk"
 
@@ -146,6 +151,13 @@ private fun Coefficients(model: AppViewModel, settings: Settings, panelHeight: D
     var activeColumn by remember(form.kind) { mutableIntStateOf(0) }
     val row = activeRow.coerceAtMost(form.rows.lastIndex)
     val column = activeColumn.coerceAtMost(form.width - 1)
+    // With no keys to type on, no box keeps its focus; the active box takes it back when the keys do.
+    val away = keysAway(settings)
+    UnfocusWhen(away)
+    val boxes = remember(form.rows.size, form.width) { List(form.rows.size * form.width) { FocusRequester() } }
+    LaunchedEffect(away) {
+        if (!away) runCatching { boxes[(row * form.width + column).coerceIn(0, boxes.lastIndex)].requestFocus() }
+    }
     // Where the cursor sits in the active box; the text itself lives in the model.
     var cursor by remember(form.kind, row, column) { mutableStateOf(TextRange(Int.MAX_VALUE)) }
 
@@ -192,7 +204,8 @@ private fun Coefficients(model: AppViewModel, settings: Settings, panelHeight: D
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     repeat(form.width) { c ->
                         KeypadField(
-                            value(r, c), { change(r, c, it) }, label(c), settings.systemKeyboard, Modifier.width(92.dp),
+                            value(r, c), { change(r, c, it) }, label(c), settings.systemKeyboard,
+                            Modifier.width(92.dp).focusRequester(boxes.getOrElse(r * form.width + c) { FocusRequester() }),
                         ) {
                             activeRow = r
                             activeColumn = c

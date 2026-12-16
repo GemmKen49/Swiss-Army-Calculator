@@ -241,6 +241,18 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun setStatPref(key: String, value: String) {
         if (statsPrefs[key] == value) return
         statsPrefs = statsPrefs + (key to value)
+        saveStatPrefs()
+    }
+
+    /** Forgets every saved value whose key starts with [prefix], such as a closed tab's. */
+    fun removeStatPrefs(prefix: String) {
+        val kept = statsPrefs.filterKeys { !it.startsWith(prefix) }
+        if (kept.size == statsPrefs.size) return
+        statsPrefs = kept
+        saveStatPrefs()
+    }
+
+    private fun saveStatPrefs() {
         val snapshot = statsPrefs
         statsPrefsSave?.cancel()
         statsPrefsSave = viewModelScope.launch {

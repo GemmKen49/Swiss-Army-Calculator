@@ -6,23 +6,30 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 
-/** The sets of a Venn diagram: A, B, C and D, each a list of distinct elements in the order typed. */
-class VennSets(val letters: List<Char>, val elements: List<List<String>>) {
-    val count get() = letters.size
+/**
+ * The sets of a Venn diagram, each with a name and a list of distinct elements in the order typed.
+ * [outsideTyped] are elements that belong to none of the sets; any that are also in a set are dropped.
+ */
+class VennSets(val names: List<String>, val elements: List<List<String>>, outsideTyped: List<String> = emptyList()) {
+    val count get() = names.size
 
-    /** The elements found in exactly the sets of [mask] (bit 0 is A, bit 1 is B …) and in no other. */
+    /** The elements typed as belonging to no set. */
+    val outside: List<String> = outsideTyped.filter { it !in elements.flatten().toSet() }
+
+    /** The elements found in exactly the sets of [mask] (bit 0 is the first set, bit 1 the second …) and in no other. */
     fun region(mask: Int): List<String> {
+        if (mask == 0) return outside
         val all = elements.flatten().distinct()
         return all.filter { element -> mask == elements.indices.sumOf { i -> if (element in elements[i]) 1 shl i else 0 } }
     }
 
     /** Words for a region: "A only", "A and B only", "A, B and C only". */
     fun describe(mask: Int): String {
-        val names = letters.filterIndexed { i, _ -> mask and (1 shl i) != 0 }
-        return when (names.size) {
-            0 -> "In none of the sets"
-            1 -> "${names[0]} only"
-            else -> names.dropLast(1).joinToString(", ") + " and ${names.last()} only"
+        val members = names.filterIndexed { i, _ -> mask and (1 shl i) != 0 }
+        return when (members.size) {
+            0 -> "Outside all the sets"
+            1 -> "${members[0]} only"
+            else -> members.dropLast(1).joinToString(", ") + " and ${members.last()} only"
         }
     }
 
@@ -33,18 +40,18 @@ class VennSets(val letters: List<Char>, val elements: List<List<String>>) {
     /** Union, intersection and the differences between each pair, each with the elements that result. */
     fun results(): List<Pair<String, List<String>>> {
         val out = mutableListOf<Pair<String, List<String>>>()
-        val names = letters.joinToString(" ∪ ")
-        out += names to all()
-        out += letters.joinToString(" ∩ ") to all().filter { e -> elements.all { e in it } }
+        out += names.joinToString(" ∪ ") to all()
+        out += names.joinToString(" ∩ ") to all().filter { e -> elements.all { e in it } }
         for (i in 0 until count) for (j in i + 1 until count) {
-            val a = letters[i]
-            val b = letters[j]
+            val a = names[i]
+            val b = names[j]
             out += "$a ∩ $b" to elements[i].filter { it in set(j) }
             out += "$a ∪ $b" to (elements[i] + elements[j]).distinct()
             out += "$a − $b" to elements[i].filter { it !in set(j) }
             out += "$b − $a" to elements[j].filter { it !in set(i) }
             out += "$a △ $b" to (elements[i].filter { it !in set(j) } + elements[j].filter { it !in set(i) })
         }
+        if (outside.isNotEmpty()) out += "Outside all sets" to outside
         return out
     }
 

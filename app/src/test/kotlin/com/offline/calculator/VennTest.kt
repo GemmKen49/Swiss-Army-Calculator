@@ -22,7 +22,7 @@ class VennTest {
         assertEquals(emptyList<String>(), VennSets.parse("  {}  "))
     }
 
-    private val sets = VennSets(listOf('A', 'B', 'C'), listOf(listOf("1", "2", "3"), listOf("3", "4"), listOf("3", "5", "1")))
+    private val sets = VennSets(listOf("A", "B", "C"), listOf(listOf("1", "2", "3"), listOf("3", "4"), listOf("3", "5", "1")))
 
     @Test
     fun regions() {
@@ -86,6 +86,21 @@ class VennTest {
         assertEquals(Math.PI * 10 / 100 * inside.size, cells.toDouble(), inside.size * 0.03)
         assertTrue(grid.region(Relation.EQUAL).none { it })
         assertTrue(abs(grid.region(Relation.GREATER).count { it } + cells - inside.size) < 20)
+    }
+
+    @Test
+    fun elementsOutsideEverySet() {
+        val withOutside = VennSets(listOf("Cats", "Dogs"), listOf(listOf("1", "2"), listOf("2", "3")), listOf("9", "1", "8"))
+        // 1 is in Cats, so it cannot also be outside.
+        assertEquals(listOf("9", "8"), withOutside.outside)
+        assertEquals(listOf("9", "8"), withOutside.region(0))
+        assertEquals("Outside all the sets", withOutside.describe(0))
+        assertEquals("Cats and Dogs only", withOutside.describe(3))
+        val results = withOutside.results().toMap()
+        assertEquals(listOf("2"), results["Cats ∩ Dogs"])
+        assertEquals(listOf("9", "8"), results["Outside all sets"])
+        // The union is only the sets themselves.
+        assertEquals(listOf("1", "2", "3"), results["Cats ∪ Dogs"])
     }
 
     @Test

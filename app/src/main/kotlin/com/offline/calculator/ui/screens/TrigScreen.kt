@@ -75,6 +75,8 @@ import com.offline.calculator.trig.Verdict
 import com.offline.calculator.ui.common.ChoiceRow
 import com.offline.calculator.ui.common.Section
 import com.offline.calculator.ui.common.Sideways
+import com.offline.calculator.ui.common.UnfocusWhen
+import com.offline.calculator.ui.common.phoneKeyboardOpen
 import com.offline.calculator.ui.theme.Style
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -82,6 +84,7 @@ import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlin.math.tan
 
 private enum class TrigPage(val label: String) { CIRCLE("Unit circle"), IDENTITIES("Identities"), CHECK("Check") }
 
@@ -91,6 +94,8 @@ private fun number(value: Double) = if (value.isNaN()) "undefined" else NumberFo
 @Composable
 fun TrigScreen(model: AppViewModel, settings: Settings) {
     val page = TrigPage.entries.firstOrNull { it.name == model.statPref("trig.page", "CIRCLE") } ?: TrigPage.CIRCLE
+    // The boxes here use the phone keyboard; closing it lets go of the box that was being typed in.
+    UnfocusWhen(!phoneKeyboardOpen())
     Column(Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 4.dp)) {
         ChoiceRow(TrigPage.entries, page, { it.label }, { model.setStatPref("trig.page", it.name) }, Modifier.fillMaxWidth())
         if (page == TrigPage.CIRCLE) {
@@ -188,6 +193,7 @@ private fun CirclePage(model: AppViewModel, settings: Settings, modifier: Modifi
         val colors = MaterialTheme.colorScheme
         val cosColor = Style.graphColors[0]
         val sinColor = Style.graphColors[1]
+        val tanColor = Style.graphColors[2]
         val measurer = rememberTextMeasurer()
         var zoom by remember { mutableStateOf(1f) }
         var panX by remember { mutableStateOf(0f) }
@@ -239,8 +245,8 @@ private fun CirclePage(model: AppViewModel, settings: Settings, modifier: Modifi
                         }
 
                         // A finger that starts on the handle turns it round the circle; anywhere else it moves the view.
+                        // Nothing else turns the hand, so a stray touch cannot spoil an angle.
                         val onHandle = (down.position - handle()).getDistance() < 32.dp.toPx()
-                        var travelled = Offset.Zero
                         do {
                             val event = awaitPointerEvent()
                             val pressed = event.changes.filter { it.pressed }
@@ -250,7 +256,6 @@ private fun CirclePage(model: AppViewModel, settings: Settings, modifier: Modifi
                             } else if (pressed.size == 1) {
                                 val change = pressed[0]
                                 val delta = change.positionChange()
-                                travelled += delta
                                 if (onHandle) {
                                     pick(change.position)
                                     change.consume()
@@ -260,8 +265,6 @@ private fun CirclePage(model: AppViewModel, settings: Settings, modifier: Modifi
                                 }
                             }
                         } while (event.changes.any { it.pressed })
-                        // A tap on empty space points the hand there.
-                        if (!onHandle && travelled.getDistance() < viewConfiguration.touchSlop) pick(down.position)
                     }
                 },
             ) {
@@ -329,14 +332,21 @@ private fun CirclePage(model: AppViewModel, settings: Settings, modifier: Modifi
                 val r = Math.toRadians(degrees)
                 val point = Offset(centre.x + unit * cos(r).toFloat(), centre.y - unit * sin(r).toFloat())
                 val foot = Offset(point.x, centre.y)
-                if (tangent) {
-                    // Perpendicular to the hand, running right across the view.
-                    val reach = (size.width + size.height) * 4
-                    val along = Offset(-sin(r).toFloat(), -cos(r).toFloat())
+                if (tangent && abs(cos(r)) > 1e-9) {
+                    // The tangent of the angle is the height where the hand, carried on, meets the line x = 1.
+                    val height = tan(r).coerceIn(-1e4, 1e4)
+                    val top = Offset(sx(1.0), sy(height))
+                    val base = Offset(sx(1.0), centre.y)
                     drawLine(
-                        colors.tertiary, point - along * reach, point + along * reach, 2.dp.toPx(),
+                        tanColor.copy(alpha = 0.7f), point, top, 1.5.dp.toPx(),
                         pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 10f)),
                     )
+                    drawLine(tanColor, base, top, 3.dp.toPx())
+                    drawCircle(tanColor, 4.dp.toPx(), top)
+                    if (abs(top.y - base.y) > 24.dp.toPx()) {
+                        val text = measurer.measure("tan", TextStyle(color = tanColor, fontSize = 11.sp, fontWeight = FontWeight.Bold))
+                        drawText(text, topLeft = Offset(base.x + 6.dp.toPx(), (base.y + top.y) / 2 - text.size.height / 2f))
+                    }
                 }
                 drawLine(cosColor, centre, foot, 3.dp.toPx())
                 drawLine(sinColor, foot, point, 3.dp.toPx())
@@ -433,8 +443,8 @@ private fun CirclePage(model: AppViewModel, settings: Settings, modifier: Modifi
                         if (tangent) {
                             Sideways(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 6.dp)) {
                                 Text(
-                                    "Tangent: ${number(values[1].value)}x + ${number(values[0].value)}y = 1",
-                                    maxLines = 1, softWrap = false, fontSize = 13.sp, color = colors.tertiary,
+                                    "Tangent line x = 1, reaching y = ${number(values[2].value)}",
+                                    maxLines = 1, softWrap = false, fontSize = 13.sp, color = tanColor,
                                 )
                             }
                         } else {
@@ -497,7 +507,7 @@ private fun CirclePage(model: AppViewModel, settings: Settings, modifier: Modifi
                 )
             }
             Text(
-                "Drag the round handle along the circle. Drag elsewhere to move, pinch to zoom, tap to point the hand.",
+                "Turn the hand with the round handle or the angle box. Drag elsewhere to move the view, pinch to zoom.",
                 style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 8.dp),
             )
         }

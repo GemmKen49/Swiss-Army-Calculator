@@ -64,8 +64,10 @@ import com.offline.calculator.ui.common.ScientificKeypad
 import com.offline.calculator.ui.common.SimpleKeypad
 import com.offline.calculator.ui.common.PanelKey
 import com.offline.calculator.ui.common.Sideways
+import com.offline.calculator.ui.common.UnfocusWhen
 import com.offline.calculator.ui.common.applyKey
 import com.offline.calculator.ui.common.applyNumberKey
+import com.offline.calculator.ui.common.keysAway
 
 /** Where the keys type: a box of the matrix, or this for the calculation line. */
 private const val CALCULATION = -1
@@ -91,7 +93,11 @@ fun MatrixScreen(model: AppViewModel, settings: Settings, panelHeight: Dp) {
     // Switching matrices puts the keys on the first box of the one now showing.
     var target by remember(state.selected, state.grid.name) { mutableIntStateOf(0) }
     val firstBox = remember { FocusRequester() }
-    LaunchedEffect(state.selected, state.grid.name) {
+    // With no keys to type on, no box keeps its focus; they come back to the first box when the keys do.
+    val away = keysAway(settings)
+    UnfocusWhen(away)
+    LaunchedEffect(state.selected, state.grid.name, away) {
+        if (away) return@LaunchedEffect
         withFrameNanos { }
         runCatching { firstBox.requestFocus() }
     }

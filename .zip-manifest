@@ -33,8 +33,10 @@ app/src/main/kotlin/com/offline/calculator/solver/Solvers.kt
 app/src/main/kotlin/com/offline/calculator/stats/Statistics.kt
 app/src/main/kotlin/com/offline/calculator/trig/Trig.kt
 app/src/main/kotlin/com/offline/calculator/ui/CalculatorApp.kt
+app/src/main/kotlin/com/offline/calculator/ui/common/BrowserTabs.kt
 app/src/main/kotlin/com/offline/calculator/ui/common/Components.kt
 app/src/main/kotlin/com/offline/calculator/ui/common/EditorPanel.kt
+app/src/main/kotlin/com/offline/calculator/ui/common/FocusAway.kt
 app/src/main/kotlin/com/offline/calculator/ui/common/IconKey.kt
 app/src/main/kotlin/com/offline/calculator/ui/common/ImageSaver.kt
 app/src/main/kotlin/com/offline/calculator/ui/common/KeyLayouts.kt

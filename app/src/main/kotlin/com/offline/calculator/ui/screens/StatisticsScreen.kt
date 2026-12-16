@@ -2,6 +2,8 @@ package com.offline.calculator.ui.screens
 
 import android.widget.Toast
 import androidx.compose.foundation.Canvas
+import com.offline.calculator.ui.common.UnfocusWhen
+import com.offline.calculator.ui.common.keysAway
 import kotlin.math.pow
 import kotlin.math.log10
 import kotlin.math.hypot
@@ -103,8 +105,10 @@ fun StatisticsScreen(model: AppViewModel, settings: Settings, panelHeight: Dp) {
     var cursor by remember(distribution, focused) { mutableStateOf(TextRange(Int.MAX_VALUE)) }
     val boxes = remember(distribution) { List(distribution.fields.size) { FocusRequester() } }
     // The keys always write into a box that is visibly focused, also after switching distribution.
-    LaunchedEffect(page, distribution, focused) {
-        if (page != StatisticsPage.PROBABILITY) return@LaunchedEffect
+    val away = keysAway(settings)
+    UnfocusWhen(away)
+    LaunchedEffect(page, distribution, focused, away) {
+        if (page != StatisticsPage.PROBABILITY || away) return@LaunchedEffect
         withFrameNanos { }
         runCatching { boxes[focused.coerceIn(0, boxes.lastIndex)].requestFocus() }
     }

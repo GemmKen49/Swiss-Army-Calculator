@@ -70,20 +70,22 @@ The angle button on the plot switches that tab between DEG, RAD and GRA.
   "Insert matrix" pops up a list of matrices to type into the calculation. Operations: + − ×, powers,
   det, inverse, transpose. A bare `⁻¹`, `ᵀ`, `^` or `det(` uses the matrix you are in (in matrix B, `⁻¹` means B⁻¹).
   The keypad has Ans and = ; ( and ) sit in its top bar.
-- **Trigonometry** (Home card): the **Unit circle** page is a space like the graph's. Drag the round handle at the end
-  of the hand to turn it (it only moves along the circle), drag anywhere else to move the view, pinch to zoom, or tap
-  to point the hand. The angle box takes degrees or radians (`π/6` works); the unit button inside its left end switches
+- **Trigonometry** (Home card): the **Unit circle** page is a space like the graph's. The hand turns only with the round handle at its
+  end (it moves along the circle) or with the angle box; drag anywhere else to move the view, pinch to zoom. The angle box takes degrees or radians (`π/6` works); the unit button inside its left end switches
   between them. **Snap** at its right is a step in that unit (blank is free). Buttons at the top right: lock
-  (sideways, up and down, zoom), tangent line, a floating **Values** window you can drag around (sin, cos, tan, csc,
+  (sideways, up and down, zoom), tangent line (drawn in green like the sin and cos lines: the hand carried on to the line x = 1), a floating **Values** window you can drag around (sin, cos, tan, csc,
   sec, cot as exact values for multiples of 15° and as decimals, plus the point), and reset view. The **Details**
   section (angle in both units, quadrant, reference angle, same-direction angles) folds away and is remembered.
   **Identities** lists Pythagorean, reciprocal, negative-angle, complementary, supplementary, sum and difference,
   double, triple and half angle, power-reduction, product-to-sum and sum-to-product identities, and tests both
   sides at your own angles A and B. **Check** compares two expressions in x that you type, such as `sin(2*x)` and
   `2*sin(x)*cos(x)`, at 13 angles. That is a numerical check, not a proof.
-- **Venn diagram**: 2, 3 or 4 sets, typed as comma-separated elements. Pinch to zoom, drag to pan, tap a region
-  to list its elements. Union, intersection, differences and symmetric differences are under "Results".
-  Up to 500 elements per set; elements are compared as text, numbers by value.
+- **Venn diagram**: browser-style tabs like the graph's (+ for a new one, ✕ to close; the tabs and everything typed in
+  them are remembered). A new tab opens on a setup screen for its name, the number of sets (2 to 4) and each set's name;
+  **Setup** on the page changes them later. Type each set's elements as comma-separated text. A **No set** box holds
+  elements that belong to none of the sets; they sit in a band under the diagram. Pinch to zoom, drag to pan, tap a
+  region (or the empty space inside the box) to list its elements. Union, intersection, differences and symmetric
+  differences are under "Results". Up to 500 elements per set; elements are compared as text, numbers by value.
 - **Statistics**: one list with results and quartiles, charts, and normal and binomial probability.
   The histogram and box plot open on a set-up (start, end and step; blank is automatic); tap a histogram bar to
   list its values. The box plot's Q1 and Q3 share one row. Scatter has x and y ranges, and tapping a point shows
@@ -121,3 +123,6 @@ minimum and maximum under "Key points", and save as image (Pictures/Calculator).
 - With sideways movement locked, a mostly sideways drag on the plot follows your finger as a trace, a mostly
   vertical drag still scrolls, and two fingers zoom.
 - New graph tabs take the first free name ("Graph 1", "Graph 2" …).
+- Boxes let go of their focus when there is nothing to type on: when the built-in keypad is folded away, or (with
+  the phone keyboard switched on in Settings) when that keyboard is closed. Expanding the keypad again puts the
+  focus back on the box the keys write to.
