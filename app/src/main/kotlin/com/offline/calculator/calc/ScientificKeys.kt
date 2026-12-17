@@ -8,6 +8,7 @@ enum class MenuKind { CONSTANTS, CONVERSIONS, ANGLES, CLEAR, MODE, RELATIONS }
 /** What the Calculate tab does; the Mode button at its top right chooses. */
 enum class CalcMode(val label: String) {
     DEFAULT("Calculator"), EQUATION("Equation solver"), MATRIX("Matrices"), STATISTICS("Statistics"), VENN("Venn diagram"), TRIG("Trigonometry"),
+    SEQUENCE("Sequences and series"), LOGEXP("Logs and exponents"),
 }
 
 /** Everything a key can do. */

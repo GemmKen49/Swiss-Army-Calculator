@@ -67,6 +67,14 @@ fun CalculatorScreen(model: AppViewModel, settings: Settings, panelHeight: Dp) {
         TrigScreen(model, settings)
         return
     }
+    if (model.mode == CalcMode.SEQUENCE) {
+        SequencesScreen(model)
+        return
+    }
+    if (model.mode == CalcMode.LOGEXP) {
+        LogExpScreen(model)
+        return
+    }
     var reopen by remember { mutableIntStateOf(0) }
     val showKeys = !settings.systemKeyboard
     val session = model.calculator

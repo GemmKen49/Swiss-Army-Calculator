@@ -134,7 +134,9 @@ private fun niceGrid(raw: Double): Double {
 private fun CirclePage(model: AppViewModel, settings: Settings, modifier: Modifier) {
     val degrees = model.statPref("trig.deg", "30").toDoubleOrNull() ?: 30.0
     val inRadians = model.statPref("trig.unit", "DEG") == "RAD"
-    val snapText = model.statPref("trig.snapStep", "")
+    // Degrees and radians each keep their own snap step, in the same box.
+    val snapKey = if (inRadians) "trig.snapStep.RAD" else "trig.snapStep.DEG"
+    val snapText = model.statPref(snapKey, if (inRadians) "" else model.statPref("trig.snapStep", ""))
     val lockSide = model.statPref("trig.lockX", "0") == "1"
     val lockUpDown = model.statPref("trig.lockY", "0") == "1"
     val lockZoom = model.statPref("trig.lockZ", "0") == "1"
@@ -181,9 +183,9 @@ private fun CirclePage(model: AppViewModel, settings: Settings, modifier: Modifi
             )
             OutlinedTextField(
                 value = snapText,
-                onValueChange = { model.setStatPref("trig.snapStep", it.take(14)) },
+                onValueChange = { model.setStatPref(snapKey, it.take(14)) },
                 modifier = Modifier.weight(1f),
-                label = { Text("Snap") },
+                label = { Text(if (inRadians) "Snap (rad)" else "Snap (deg)") },
                 placeholder = { Text("free") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Done),

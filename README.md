@@ -72,7 +72,7 @@ The angle button on the plot switches that tab between DEG, RAD and GRA.
   The keypad has Ans and = ; ( and ) sit in its top bar.
 - **Trigonometry** (Home card): the **Unit circle** page is a space like the graph's. The hand turns only with the round handle at its
   end (it moves along the circle) or with the angle box; drag anywhere else to move the view, pinch to zoom. The angle box takes degrees or radians (`π/6` works); the unit button inside its left end switches
-  between them. **Snap** at its right is a step in that unit (blank is free). Buttons at the top right: lock
+  between them. **Snap** at its right is a step in that unit (blank is free). Degrees and radians each keep their own snap step in that one box: it shows the step for the unit you are in. Buttons at the top right: lock
   (sideways, up and down, zoom), tangent line (drawn in green like the sin and cos lines: the hand carried on to the line x = 1), a floating **Values** window you can drag around (sin, cos, tan, csc,
   sec, cot as exact values for multiples of 15° and as decimals, plus the point), and reset view. The **Details**
   section (angle in both units, quadrant, reference angle, same-direction angles) folds away and is remembered.
@@ -80,6 +80,17 @@ The angle button on the plot switches that tab between DEG, RAD and GRA.
   double, triple and half angle, power-reduction, product-to-sum and sum-to-product identities, and tests both
   sides at your own angles A and B. **Check** compares two expressions in x that you type, such as `sin(2*x)` and
   `2*sin(x)*cos(x)`, at 13 angles. That is a numerical check, not a proof.
+- **Sequences** (Home card): pages for **Arithmetic** (a, d, n gives the nth term, the sum of n terms and the first terms;
+  fold-away sections tell whether a number is a term and find a and d from two terms), **Geometric** (a, r, n the same way,
+  plus the sum to infinity, or "none" when r is not between −1 and 1; two terms can give two options when the gap is even),
+  **Formula** (a formula in n such as `n^2+1`, from n to n: the first terms, the count, the last term and the sum) and **Rule**
+  (the next term from the one before: use `a` for the previous term and `n` for the position, such as `2*a+1`). Sums are
+  also shown as fractions when they are simple. A series whose terms die away is noted as "looks like it adds up to about…";
+  that is a numerical hint, not a proof. Up to 100,000 terms in a run.
+- **Log and Exp** (Home card): **Logarithm** (log to any base, ln, log₁₀, the change-of-base working, and b to a power),
+  **Laws** (tries the 8 logarithm laws or 6 exponent laws at numbers you choose and marks each ✓, ✗ or — when undefined),
+  **Solve** (A·B^(Cx+D) = K or log_B(Cx+D) = K, with the working) and **Growth** (P = P₀·e^(kt): leave one of P₀, P, k, t
+  empty and it is worked out, with the doubling time or half-life).
 - **Venn diagram**: browser-style tabs like the graph's (+ for a new one, ✕ to close; the tabs and everything typed in
   them are remembered). A new tab opens on a setup screen for its name, the number of sets (2 to 4) and each set's name;
   **Setup** on the page changes them later. Type each set's elements as comma-separated text. A **No set** box holds
