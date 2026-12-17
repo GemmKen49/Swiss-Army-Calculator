@@ -27,6 +27,20 @@ object UnitCircle {
         return if (d > 360 - 1e-9) 0.0 else d
     }
 
+    /**
+     * The angle moved to the nearest multiple of [stepDegrees] (a step already in degrees, so a radian step
+     * such as π/12 must be converted first), or to a tenth of a degree when there is no step.
+     */
+    fun snapped(degrees: Double, stepDegrees: Double?): Double {
+        val angle = normalized(degrees)
+        val moved = if (stepDegrees != null && stepDegrees > 0) {
+            Math.rint(angle / stepDegrees) * stepDegrees
+        } else {
+            Math.rint(angle * 10) / 10.0
+        }
+        return normalized(moved)
+    }
+
     fun referenceAngle(degrees: Double): Double {
         val d = normalized(degrees)
         return when {

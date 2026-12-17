@@ -22,6 +22,7 @@ app/src/main/kotlin/com/offline/calculator/graph/GraphMath.kt
 app/src/main/kotlin/com/offline/calculator/graph/GraphTabs.kt
 app/src/main/kotlin/com/offline/calculator/graph/Implicit.kt
 app/src/main/kotlin/com/offline/calculator/graph/Transforms.kt
+app/src/main/kotlin/com/offline/calculator/indexes/IndexNumbers.kt
 app/src/main/kotlin/com/offline/calculator/logexp/LogExp.kt
 app/src/main/kotlin/com/offline/calculator/mathedit/Editor.kt
 app/src/main/kotlin/com/offline/calculator/mathedit/MathCode.kt
@@ -57,6 +58,7 @@ app/src/main/kotlin/com/offline/calculator/ui/screens/GraphPages.kt
 app/src/main/kotlin/com/offline/calculator/ui/screens/GraphScreen.kt
 app/src/main/kotlin/com/offline/calculator/ui/screens/HistoryScreen.kt
 app/src/main/kotlin/com/offline/calculator/ui/screens/HomeScreen.kt
+app/src/main/kotlin/com/offline/calculator/ui/screens/IndexScreen.kt
 app/src/main/kotlin/com/offline/calculator/ui/screens/LogExpScreen.kt
 app/src/main/kotlin/com/offline/calculator/ui/screens/MatrixScreen.kt
 app/src/main/kotlin/com/offline/calculator/ui/screens/PlotGestures.kt
@@ -64,11 +66,14 @@ app/src/main/kotlin/com/offline/calculator/ui/screens/PlotTools.kt
 app/src/main/kotlin/com/offline/calculator/ui/screens/SequencesScreen.kt
 app/src/main/kotlin/com/offline/calculator/ui/screens/SettingsScreen.kt
 app/src/main/kotlin/com/offline/calculator/ui/screens/StatisticsScreen.kt
+app/src/main/kotlin/com/offline/calculator/ui/screens/TableRows.kt
 app/src/main/kotlin/com/offline/calculator/ui/screens/ToolFields.kt
 app/src/main/kotlin/com/offline/calculator/ui/screens/TrigScreen.kt
+app/src/main/kotlin/com/offline/calculator/ui/screens/VectorsScreen.kt
 app/src/main/kotlin/com/offline/calculator/ui/screens/VennScreen.kt
 app/src/main/kotlin/com/offline/calculator/ui/theme/Style.kt
 app/src/main/kotlin/com/offline/calculator/ui/theme/Theme.kt
+app/src/main/kotlin/com/offline/calculator/vectors/Vectors.kt
 app/src/main/kotlin/com/offline/calculator/venn/Venn.kt
 app/src/main/res/drawable/ic_angle.xml
 app/src/main/res/drawable/ic_area.xml
@@ -98,6 +103,7 @@ app/src/main/res/xml/data_extraction_rules.xml
 app/src/test/kotlin/com/offline/calculator/CalculatorTest.kt
 app/src/test/kotlin/com/offline/calculator/GraphLineTest.kt
 app/src/test/kotlin/com/offline/calculator/ImplicitTest.kt
+app/src/test/kotlin/com/offline/calculator/IndexNumbersTest.kt
 app/src/test/kotlin/com/offline/calculator/LogExpTest.kt
 app/src/test/kotlin/com/offline/calculator/MatrixTest.kt
 app/src/test/kotlin/com/offline/calculator/ModesTest.kt
@@ -106,6 +112,7 @@ app/src/test/kotlin/com/offline/calculator/SequencesTest.kt
 app/src/test/kotlin/com/offline/calculator/SessionTest.kt
 app/src/test/kotlin/com/offline/calculator/StatisticsTest.kt
 app/src/test/kotlin/com/offline/calculator/TrigTest.kt
+app/src/test/kotlin/com/offline/calculator/VectorsTest.kt
 app/src/test/kotlin/com/offline/calculator/VennTest.kt
 build.gradle.kts
 gradle.properties

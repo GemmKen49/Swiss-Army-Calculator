@@ -25,7 +25,7 @@ import com.offline.calculator.data.Settings
 import com.offline.calculator.ui.theme.Style
 
 /** Where a card on the home screen leads. */
-enum class Destination { CALCULATOR, GRAPH, CONVERTER, EQUATIONS, MATRICES, STATISTICS, VENN, TRIG, SEQUENCES, LOGEXP }
+enum class Destination { CALCULATOR, GRAPH, CONVERTER, EQUATIONS, MATRICES, STATISTICS, VENN, TRIG, SEQUENCES, LOGEXP, VECTORS, INDEX }
 
 private class Capability(val destination: Destination, val symbol: String, val title: String)
 
@@ -41,6 +41,8 @@ private val capabilities = listOf(
     Capability(Destination.TRIG, "θ", "Trigonometry"),
     Capability(Destination.SEQUENCES, "aₙ", "Sequences"),
     Capability(Destination.LOGEXP, "log", "Log and Exp"),
+    Capability(Destination.VECTORS, "→", "Vectors"),
+    Capability(Destination.INDEX, "%", "Price index"),
 )
 
 /** The mode the calculator opens in for a card, or null if the card is another screen. */
@@ -53,6 +55,8 @@ fun Destination.mode(): CalcMode? = when (this) {
     Destination.TRIG -> CalcMode.TRIG
     Destination.SEQUENCES -> CalcMode.SEQUENCE
     Destination.LOGEXP -> CalcMode.LOGEXP
+    Destination.VECTORS -> CalcMode.VECTORS
+    Destination.INDEX -> CalcMode.INDEX
     else -> null
 }
 

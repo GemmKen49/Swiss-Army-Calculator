@@ -161,7 +161,6 @@ private fun CirclePage(model: AppViewModel, settings: Settings, modifier: Modifi
     // A step in the unit on screen; blank or unreadable means the handle moves freely.
     val snapStep = if (snapText.isBlank()) null else parse(snapText)?.takeIf { it > 1e-9 }
     val latestSnap by rememberUpdatedState(snapStep)
-    val latestRadians by rememberUpdatedState(inRadians)
 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -224,11 +223,9 @@ private fun CirclePage(model: AppViewModel, settings: Settings, modifier: Modifi
                         }
 
                         fun pick(at: Offset) {
-                            var angle = Math.toDegrees(atan2((centre().y - at.y).toDouble(), (at.x - centre().x).toDouble()))
-                            angle = UnitCircle.normalized(angle)
-                            val step = latestSnap?.let { if (latestRadians) Math.toDegrees(it) else it }
-                            angle = if (step != null) (angle / step).roundToInt() * step else (angle * 10).roundToInt() / 10.0
-                            setAngle(UnitCircle.normalized(angle))
+                            val angle = Math.toDegrees(atan2((centre().y - at.y).toDouble(), (at.x - centre().x).toDouble()))
+                            // latestSnap is already in degrees (parse() converts a radian step).
+                            setAngle(UnitCircle.snapped(angle, latestSnap))
                         }
 
                         val (lockX, lockY, lockZ) = latestLocks

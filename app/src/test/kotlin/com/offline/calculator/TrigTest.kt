@@ -14,6 +14,19 @@ class TrigTest {
     private fun exact(degrees: Double) = UnitCircle.values(degrees).associate { it.name to it.exact }
 
     @Test
+    fun snapFollowsTheStepInDegrees() {
+        assertEquals(30.0, UnitCircle.snapped(33.0, 15.0), 1e-9)
+        assertEquals(45.0, UnitCircle.snapped(40.0, 15.0), 1e-9)
+        assertEquals(0.0, UnitCircle.snapped(358.0, 15.0), 1e-9)
+        // A radian step is converted once: π/12 is 15°, so 80° snaps to 75°, not to some huge multiple.
+        val step = Math.toDegrees(Math.PI / 12)
+        assertEquals(75.0, UnitCircle.snapped(80.0, step), 1e-9)
+        assertEquals(90.0, UnitCircle.snapped(88.0, Math.toDegrees(Math.PI / 4)), 1e-9)
+        // No step: a tenth of a degree.
+        assertEquals(12.3, UnitCircle.snapped(12.34, null), 1e-9)
+    }
+
+    @Test
     fun exactValuesInEveryQuadrant() {
         assertEquals("1/2", exact(30.0)["sin"])
         assertEquals("√3/2", exact(30.0)["cos"])

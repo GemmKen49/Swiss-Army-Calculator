@@ -87,16 +87,31 @@ The angle button on the plot switches that tab between DEG, RAD and GRA.
   (the next term from the one before: use `a` for the previous term and `n` for the position, such as `2*a+1`). Sums are
   also shown as fractions when they are simple. A series whose terms die away is noted as "looks like it adds up to about…";
   that is a numerical hint, not a proof. Up to 100,000 terms in a run.
+- **Vectors** (Home card): the dropdown at the top right sets 2 to 10 components (for Operations, Points and Lines).
+  **Operations**: a + b, a − b, k·a, lengths (exact surds such as 2√5 for whole-number vectors), unit vector, dot product,
+  angle between, projection, parallel and perpendicular checks, cross product and areas (3 components, or the z part for 2),
+  and the angles with each axis. **Points**: vector PQ, distance, midpoint and the point dividing PQ in the ratio m : n
+  (a negative ratio goes outside the segment). **Lines**: r = A + t·d, the distance from a point to the line, the foot of
+  the perpendicular, whether the point is on the line, and the point at a given t. **Three vectors**: a·(b×c), box and
+  tetrahedron volumes, a coplanar check and the vector triple products. **Direction**: components to length, angle and
+  bearing, and back, in degrees or radians.
+- **Price index** (Home card): **Single** (I = Q₁ ÷ Q₀ × 100: leave one of Q₀, Q₁, I empty), **Table** (a row per item
+  with name, base price, price now and weight; each item's index, Σw, ΣIw and the composite index Ī = ΣIw ÷ Σw; weights can
+  be counts, percentages or pie-chart angles), **Missing** (find one empty index or weight from the composite index),
+  **Chain** (I(2 on 0) = I(1 on 0) × I(2 on 1) ÷ 100, and a series moved to a new base year), **Aggregate** (Laspeyres,
+  Paasche, Fisher, Marshall–Edgeworth, Dutot, Carli and Jevons from prices and quantities) and **Real value** (an amount in
+  base-year money). Rows have a small delete button at their top right and **+ Item** at the bottom (up to 30 rows).
 - **Log and Exp** (Home card): **Logarithm** (log to any base, ln, log₁₀, the change-of-base working, and b to a power),
   **Laws** (tries the 8 logarithm laws or 6 exponent laws at numbers you choose and marks each ✓, ✗ or — when undefined),
   **Solve** (A·B^(Cx+D) = K or log_B(Cx+D) = K, with the working) and **Growth** (P = P₀·e^(kt): leave one of P₀, P, k, t
   empty and it is worked out, with the doubling time or half-life).
 - **Venn diagram**: browser-style tabs like the graph's (+ for a new one, ✕ to close; the tabs and everything typed in
   them are remembered). A new tab opens on a setup screen for its name, the number of sets (2 to 4) and each set's name;
-  **Setup** on the page changes them later. Type each set's elements as comma-separated text. A **No set** box holds
-  elements that belong to none of the sets; they sit in a band under the diagram. Pinch to zoom, drag to pan, tap a
-  region (or the empty space inside the box) to list its elements. Union, intersection, differences and symmetric
-  differences are under "Results". Up to 500 elements per set; elements are compared as text, numbers by value.
+  **Setup** on the page changes them later. Three pills switch the page (the choice is remembered per tab): **Diagram**
+  fills the screen like the graph (pinch to zoom, drag to pan, tap a region or the empty space inside the box to list its
+  elements; the round reset button is at its top right), **Sets** holds the comma-separated elements of each set and of
+  **No set** (elements in none of the sets, drawn in a band under the diagram), and **Results** lists the union,
+  intersection, differences and symmetric differences. Up to 500 elements per set; elements are compared as text, numbers by value.
 - **Statistics**: one list with results and quartiles, charts, and normal and binomial probability.
   The histogram and box plot open on a set-up (start, end and step; blank is automatic); tap a histogram bar to
   list its values. The box plot's Q1 and Q3 share one row. Scatter has x and y ranges, and tapping a point shows

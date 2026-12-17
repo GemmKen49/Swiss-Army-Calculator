@@ -5,11 +5,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -18,6 +18,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -47,11 +48,12 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.offline.calculator.AppViewModel
+import com.offline.calculator.R
 import com.offline.calculator.data.Settings
 import com.offline.calculator.graph.middleTruncate
 import com.offline.calculator.ui.common.BrowserTabs
 import com.offline.calculator.ui.common.ChoiceRow
-import com.offline.calculator.ui.common.Section
+import com.offline.calculator.ui.common.IconKey
 import com.offline.calculator.ui.common.Sideways
 import com.offline.calculator.ui.common.UnfocusWhen
 import com.offline.calculator.ui.common.phoneKeyboardOpen
@@ -96,8 +98,8 @@ private class VennBook(private val model: AppViewModel) {
 
     /** Names for all four possible sets; only the first [count] are used. */
     fun names(id: Int): List<String> {
-        val saved = model.statPref("venn.$id.names").split('\n')
-        return List(VennSets.MAX_SETS) { i -> saved.getOrNull(i)?.takeIf { it.isNotBlank() } ?: DEFAULT_NAMES[i].toString() }
+        // One saved value per set: the saving code drops line breaks, so a joined list merged into one name.
+        return List(VennSets.MAX_SETS) { i -> model.statPref("venn.$id.name.$i").takeIf { it.isNotBlank() } ?: DEFAULT_NAMES[i].toString() }
     }
 
     fun text(id: Int, index: Int) = model.statPref("venn.$id.text.$index")
@@ -135,7 +137,7 @@ private class VennBook(private val model: AppViewModel) {
     fun configure(id: Int, name: String, count: Int, names: List<String>) {
         model.setStatPref("venn.$id.name", name)
         model.setStatPref("venn.$id.count", count.toString())
-        model.setStatPref("venn.$id.names", names.joinToString("\n"))
+        names.forEachIndexed { i, each -> model.setStatPref("venn.$id.name.$i", each) }
         model.setStatPref("venn.$id.done", "1")
     }
 }
@@ -166,7 +168,7 @@ fun VennScreen(model: AppViewModel, settings: Settings) {
             if (!created || editing) {
                 VennSetup(book, active, creating = !created, onDone = { editing = false })
             } else {
-                VennPage(model, book, active, onSetup = { editing = true })
+                VennPage(model, settings, book, active, onSetup = { editing = true })
             }
         }
     }
@@ -227,9 +229,11 @@ private fun VennSetup(book: VennBook, id: Int, creating: Boolean, onDone: () -> 
     }
 }
 
-/** The sets of one tab, drawn as a Venn diagram you can zoom and pan. */
+private enum class VennView(val label: String) { DIAGRAM("Diagram"), SETS("Sets"), RESULTS("Results") }
+
+/** The sets of one tab. The diagram fills the space like the graph; the sets and results have their own pills. */
 @Composable
-private fun VennPage(model: AppViewModel, book: VennBook, id: Int, onSetup: () -> Unit) {
+private fun VennPage(model: AppViewModel, settings: Settings, book: VennBook, id: Int, onSetup: () -> Unit) {
     val count = book.count(id)
     val names = book.names(id).take(count)
     val texts = List(count) { book.text(id, it) }
@@ -242,157 +246,170 @@ private fun VennPage(model: AppViewModel, book: VennBook, id: Int, onSetup: () -
     var offset by remember { mutableStateOf(Offset.Zero) }
     val colors = MaterialTheme.colorScheme
     val measurer = rememberTextMeasurer()
+    val view = VennView.entries.firstOrNull { it.name == model.statPref("venn.$id.view") } ?: VennView.DIAGRAM
     UnfocusWhen(!phoneKeyboardOpen())
 
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 4.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            ChoiceRow(VennView.entries, view, { it.label }, { model.setStatPref("venn.$id.view", it.name) }, Modifier.weight(1f))
             TextButton(onClick = onSetup) { Text("Setup") }
         }
-        Section("Sets") {
-            Text(
-                "Type each set's elements separated by commas, e.g. 1, 2, 3 or red, blue.",
-                style = MaterialTheme.typography.bodySmall,
-            )
-            names.forEachIndexed { i, name ->
-                OutlinedTextField(
-                    value = texts[i],
-                    onValueChange = { model.setStatPref("venn.$id.text.$i", it.take(3000)) },
-                    label = { Text("$name  (${sets.elements[i].size})") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Done),
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                )
-            }
-            OutlinedTextField(
-                value = noneText,
-                onValueChange = { model.setStatPref("venn.$id.none", it.take(3000)) },
-                label = { Text("No set  (${sets.outside.size})") },
-                supportingText = { Text("Elements in none of the sets sit under the diagram.") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Done),
-                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-            )
-        }
+        when (view) {
+            VennView.DIAGRAM -> {
+                val style = TextStyle(color = colors.onSurface, fontSize = 13.sp)
+                val bold = style.copy(fontWeight = FontWeight.Bold)
+                Box(Modifier.weight(1f).fillMaxWidth().padding(top = 4.dp).clipToBounds()) {
+                    Canvas(
+                        Modifier.fillMaxSize().background(colors.surfaceContainerLowest)
+                            .pointerInput(Unit) {
+                                detectTransformGestures { centroid, pan, zoom, _ ->
+                                    val next = (scale * zoom).coerceIn(0.6f, 12f)
+                                    val factor = next / scale
+                                    val middle = Offset(size.width / 2f, size.height / 2f)
+                                    // The point under the fingers stays put while zooming.
+                                    offset = centroid + pan - middle - (centroid - middle - offset) * factor
+                                    scale = next
+                                }
+                            }
+                            .pointerInput(count) {
+                                detectTapGestures { at ->
+                                    val unit = unitOf(size.width.toFloat(), size.height.toFloat()) * scale
+                                    val u = (at.x - size.width / 2f - offset.x) / unit + 0.5
+                                    val v = (at.y - size.height / 2f - offset.y) / unit + CENTRE_V
+                                    // Inside the box but outside every set means "no set".
+                                    picked = if (u < LEFT || u > RIGHT || v < TOP || v > BOTTOM) {
+                                        -1
+                                    } else {
+                                        VennLayout.maskAt(shapes, u, v).let { if (it == picked) -1 else it }
+                                    }
+                                }
+                            },
+                    ) {
+                        val unit = unitOf(size.width, size.height) * scale
+                        fun sx(u: Double) = size.width / 2f + ((u - 0.5) * unit).toFloat() + offset.x
+                        fun sy(v: Double) = size.height / 2f + ((v - CENTRE_V) * unit).toFloat() + offset.y
 
-        val style = TextStyle(color = colors.onSurface, fontSize = 13.sp)
-        val bold = style.copy(fontWeight = FontWeight.Bold)
-        Canvas(
-            Modifier.fillMaxWidth().height(420.dp).clipToBounds().background(colors.surfaceContainerLowest)
-                .pointerInput(Unit) {
-                    detectTransformGestures { centroid, pan, zoom, _ ->
-                        val next = (scale * zoom).coerceIn(0.6f, 12f)
-                        val factor = next / scale
-                        val middle = Offset(size.width / 2f, size.height / 2f)
-                        // The point under the fingers stays put while zooming.
-                        offset = centroid + pan - middle - (centroid - middle - offset) * factor
-                        scale = next
-                    }
-                }
-                .pointerInput(count) {
-                    detectTapGestures { at ->
-                        val unit = unitOf(size.width.toFloat(), size.height.toFloat()) * scale
-                        val u = (at.x - size.width / 2f - offset.x) / unit + 0.5
-                        val v = (at.y - size.height / 2f - offset.y) / unit + CENTRE_V
-                        // Inside the box but outside every set means "no set".
-                        picked = if (u < LEFT || u > RIGHT || v < TOP || v > BOTTOM) {
-                            -1
-                        } else {
-                            VennLayout.maskAt(shapes, u, v).let { if (it == picked) -1 else it }
+                        // The box around everything, with the "no set" band along its bottom.
+                        val boxTopLeft = Offset(sx(LEFT), sy(TOP))
+                        val boxSize = Size(((RIGHT - LEFT) * unit).toFloat(), ((BOTTOM - TOP) * unit).toFloat())
+                        drawRoundRect(colors.surfaceContainerLow, boxTopLeft, boxSize, CornerRadius(12.dp.toPx()))
+                        drawRoundRect(
+                            if (picked == 0) colors.primary else colors.outline, boxTopLeft, boxSize, CornerRadius(12.dp.toPx()),
+                            style = Stroke(if (picked == 0) 3.dp.toPx() else 1.5.dp.toPx()),
+                        )
+                        drawLine(colors.outlineVariant, Offset(boxTopLeft.x, sy(STRIP_TOP)), Offset(boxTopLeft.x + boxSize.width, sy(STRIP_TOP)), 1.dp.toPx())
+
+                        shapes.forEachIndexed { i, shape ->
+                            val color = Style.graphColors[i % Style.graphColors.size]
+                            val outline = Path()
+                            for (step in 0..72) {
+                                val (x, y) = shape.at(2 * PI * step / 72)
+                                if (step == 0) outline.moveTo(sx(x), sy(y)) else outline.lineTo(sx(x), sy(y))
+                            }
+                            outline.close()
+                            drawPath(outline, color.copy(alpha = 0.2f))
+                            drawPath(outline, color, style = Stroke(2.dp.toPx()))
+                            // The set's name beside the outline, away from the middle.
+                            val (nx, ny) = VennLayout.nameSpot(shape)
+                            val name = measurer.measure(sets.names[i], bold.copy(color = color, fontSize = 18.sp))
+                            val away = Offset((nx - 0.5).toFloat(), (ny - 0.5).toFloat()).let { it / (it.getDistance().takeIf { d -> d > 0f } ?: 1f) }
+                            val spot = Offset(sx(nx), sy(ny)) + away * 16.dp.toPx() - Offset(name.size.width / 2f, name.size.height / 2f)
+                            drawText(name, topLeft = spot)
+                        }
+
+                        val line = 15.dp.toPx()
+                        val charWidth = 7.dp.toPx()
+                        anchors.forEach { (mask, anchor) ->
+                            val centre = Offset(sx(anchor.x), sy(anchor.y))
+                            if (centre.x < -40f || centre.x > size.width + 40f || centre.y < -40f || centre.y > size.height + 40f) return@forEach
+                            val elements = sets.region(mask)
+                            val reach = (anchor.room * unit).toFloat()
+                            if (mask == picked) {
+                                drawCircle(colors.primary, minOf(reach, 28.dp.toPx()) + 4.dp.toPx(), centre, style = Stroke(2.dp.toPx()))
+                            }
+                            if (elements.isEmpty()) return@forEach
+                            // The count always shows; the elements join it once there is room for them.
+                            val rows = mutableListOf(elements.size.toString())
+                            val fit = ((reach * 2 - line) / line).toInt().coerceAtMost(8)
+                            if (fit >= 1 && reach > 30.dp.toPx()) {
+                                rows += VennText.pack(elements, ((reach * 2) / charWidth).toInt(), fit)
+                            }
+                            var y = centre.y - rows.size * line / 2
+                            rows.forEachIndexed { index, row ->
+                                val measured = measurer.measure(row, if (index == 0) bold else style)
+                                drawText(measured, topLeft = Offset(centre.x - measured.size.width / 2f, y))
+                                y += line
+                            }
+                        }
+
+                        // Elements in no set: a title, then as many as fit along the band.
+                        val outside = sets.outside
+                        val bandLeft = boxTopLeft.x + 8.dp.toPx()
+                        val bandTop = sy(STRIP_TOP) + 4.dp.toPx()
+                        val bandWidth = boxSize.width - 16.dp.toPx()
+                        val bandHeight = (BOTTOM - STRIP_TOP).toFloat() * unit - 8.dp.toPx()
+                        val bandRows = mutableListOf(if (outside.isEmpty()) "No set" else "No set (${outside.size})")
+                        val bandLines = (bandHeight / line).toInt() - 1
+                        val bandChars = (bandWidth / charWidth).toInt()
+                        if (outside.isNotEmpty() && bandLines >= 1 && bandChars >= 8) {
+                            bandRows += VennText.pack(outside, bandChars, bandLines.coerceAtMost(6))
+                        }
+                        bandRows.forEachIndexed { index, row ->
+                            val measured = measurer.measure(row, if (index == 0) bold else style)
+                            drawText(measured, topLeft = Offset(bandLeft, bandTop + index * line))
                         }
                     }
-                },
-        ) {
-            val unit = unitOf(size.width, size.height) * scale
-            fun sx(u: Double) = size.width / 2f + ((u - 0.5) * unit).toFloat() + offset.x
-            fun sy(v: Double) = size.height / 2f + ((v - CENTRE_V) * unit).toFloat() + offset.y
-
-            // The box around everything, with the "no set" band along its bottom.
-            val boxTopLeft = Offset(sx(LEFT), sy(TOP))
-            val boxSize = Size(((RIGHT - LEFT) * unit).toFloat(), ((BOTTOM - TOP) * unit).toFloat())
-            drawRoundRect(colors.surfaceContainerLow, boxTopLeft, boxSize, CornerRadius(12.dp.toPx()))
-            drawRoundRect(
-                if (picked == 0) colors.primary else colors.outline, boxTopLeft, boxSize, CornerRadius(12.dp.toPx()),
-                style = Stroke(if (picked == 0) 3.dp.toPx() else 1.5.dp.toPx()),
-            )
-            drawLine(colors.outlineVariant, Offset(boxTopLeft.x, sy(STRIP_TOP)), Offset(boxTopLeft.x + boxSize.width, sy(STRIP_TOP)), 1.dp.toPx())
-
-            shapes.forEachIndexed { i, shape ->
-                val color = Style.graphColors[i % Style.graphColors.size]
-                val outline = Path()
-                for (step in 0..72) {
-                    val (x, y) = shape.at(2 * PI * step / 72)
-                    if (step == 0) outline.moveTo(sx(x), sy(y)) else outline.lineTo(sx(x), sy(y))
-                }
-                outline.close()
-                drawPath(outline, color.copy(alpha = 0.2f))
-                drawPath(outline, color, style = Stroke(2.dp.toPx()))
-                // The set's name beside the outline, away from the middle.
-                val (nx, ny) = VennLayout.nameSpot(shape)
-                val name = measurer.measure(sets.names[i], bold.copy(color = color, fontSize = 18.sp))
-                val away = Offset((nx - 0.5).toFloat(), (ny - 0.5).toFloat()).let { it / (it.getDistance().takeIf { d -> d > 0f } ?: 1f) }
-                val spot = Offset(sx(nx), sy(ny)) + away * 16.dp.toPx() - Offset(name.size.width / 2f, name.size.height / 2f)
-                drawText(name, topLeft = spot)
-            }
-
-            val line = 15.dp.toPx()
-            val charWidth = 7.dp.toPx()
-            anchors.forEach { (mask, anchor) ->
-                val centre = Offset(sx(anchor.x), sy(anchor.y))
-                if (centre.x < -40f || centre.x > size.width + 40f || centre.y < -40f || centre.y > size.height + 40f) return@forEach
-                val elements = sets.region(mask)
-                val reach = (anchor.room * unit).toFloat()
-                if (mask == picked) {
-                    drawCircle(colors.primary, minOf(reach, 28.dp.toPx()) + 4.dp.toPx(), centre, style = Stroke(2.dp.toPx()))
-                }
-                if (elements.isEmpty()) return@forEach
-                // The count always shows; the elements join it once there is room for them.
-                val rows = mutableListOf(elements.size.toString())
-                val fit = ((reach * 2 - line) / line).toInt().coerceAtMost(8)
-                if (fit >= 1 && reach > 30.dp.toPx()) {
-                    rows += VennText.pack(elements, ((reach * 2) / charWidth).toInt(), fit)
-                }
-                var y = centre.y - rows.size * line / 2
-                rows.forEachIndexed { index, row ->
-                    val measured = measurer.measure(row, if (index == 0) bold else style)
-                    drawText(measured, topLeft = Offset(centre.x - measured.size.width / 2f, y))
-                    y += line
+                    IconKey(R.drawable.ic_reset, "Reset the view", settings, Modifier.align(Alignment.TopEnd).padding(8.dp)) {
+                        scale = 1f
+                        offset = Offset.Zero
+                    }
+                    if (picked >= 0) {
+                        val elements = sets.region(picked)
+                        Surface(
+                            Modifier.align(Alignment.BottomStart).padding(8.dp),
+                            shape = MaterialTheme.shapes.medium,
+                            color = colors.surfaceContainerHigh,
+                            shadowElevation = 4.dp,
+                        ) {
+                            Sideways(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                                Text("${sets.describe(picked)} (${elements.size}): ${listText(elements)}", maxLines = 1, softWrap = false)
+                            }
+                        }
+                    }
                 }
             }
-
-            // Elements in no set: a title, then as many as fit along the band.
-            val outside = sets.outside
-            val bandLeft = boxTopLeft.x + 8.dp.toPx()
-            val bandTop = sy(STRIP_TOP) + 4.dp.toPx()
-            val bandWidth = boxSize.width - 16.dp.toPx()
-            val bandHeight = (BOTTOM - STRIP_TOP).toFloat() * unit - 8.dp.toPx()
-            val bandRows = mutableListOf(if (outside.isEmpty()) "No set" else "No set (${outside.size})")
-            val bandLines = (bandHeight / line).toInt() - 1
-            val bandChars = (bandWidth / charWidth).toInt()
-            if (outside.isNotEmpty() && bandLines >= 1 && bandChars >= 8) {
-                bandRows += VennText.pack(outside, bandChars, bandLines.coerceAtMost(6))
+            VennView.SETS -> Column(
+                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                names.forEachIndexed { i, name ->
+                    OutlinedTextField(
+                        value = texts[i],
+                        onValueChange = { model.setStatPref("venn.$id.text.$i", it.take(3000)) },
+                        label = { Text("$name  (${sets.elements[i].size})") },
+                        placeholder = { Text("1, 2, 3") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Done),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                OutlinedTextField(
+                    value = noneText,
+                    onValueChange = { model.setStatPref("venn.$id.none", it.take(3000)) },
+                    label = { Text("No set  (${sets.outside.size})") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Done),
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
-            bandRows.forEachIndexed { index, row ->
-                val measured = measurer.measure(row, if (index == 0) bold else style)
-                drawText(measured, topLeft = Offset(bandLeft, bandTop + index * line))
-            }
-        }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Pinch to zoom, drag to pan, tap a region.", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-            TextButton(onClick = { scale = 1f; offset = Offset.Zero }) { Text("Reset view") }
-        }
-        if (picked >= 0) {
-            val elements = sets.region(picked)
-            Sideways(Modifier.fillMaxWidth()) {
-                Text("${sets.describe(picked)} (${elements.size}): ${listText(elements)}", maxLines = 1, softWrap = false)
-            }
-        }
-        Section("Results", startOpen = false) {
-            sets.results().forEach { (label, elements) ->
-                Sideways(Modifier.fillMaxWidth()) {
-                    Text("$label = ${listText(elements)}  (${elements.size})", maxLines = 1, softWrap = false)
+            VennView.RESULTS -> Column(
+                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                sets.results().forEach { (label, elements) ->
+                    Sideways(Modifier.fillMaxWidth()) {
+                        Text("$label = ${listText(elements)}  (${elements.size})", maxLines = 1, softWrap = false)
+                    }
                 }
             }
         }

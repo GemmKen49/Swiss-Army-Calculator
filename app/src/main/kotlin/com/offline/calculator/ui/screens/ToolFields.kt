@@ -2,6 +2,8 @@ package com.offline.calculator.ui.screens
 
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
@@ -109,4 +111,24 @@ internal inline fun <T> attempt(block: () -> T): Attempt<T> = try {
     Attempt(block(), null)
 } catch (e: CalcException) {
     Attempt(null, e.message ?: "Check the numbers.")
+}
+
+/** Names for the components of a vector: x, y, z, then x₄, x₅ … */
+internal fun componentName(i: Int): String = if (i < 3) "xyz"[i].toString() else "x" + subscript(i + 1L)
+
+/**
+ * A titled row of boxes, one per component, that scrolls sideways. Gives back the components,
+ * or null while any box is empty or not a number.
+ */
+@Composable
+internal fun VectorRow(model: AppViewModel, key: String, title: String, size: Int, defaults: List<String>): List<Double>? {
+    val entries = List(size) { readEntry(model, "$key.$it", defaults.getOrElse(it) { "0" }) }
+    Text(title, style = MaterialTheme.typography.labelLarge)
+    Sideways(Modifier.fillMaxWidth()) {
+        entries.forEachIndexed { i, entry ->
+            ValueBox(model, "$key.$i", componentName(i), entry, Modifier.width(88.dp).padding(end = 6.dp))
+        }
+    }
+    val values = entries.map { it.value }
+    return if (values.any { it == null }) null else values.filterNotNull()
 }

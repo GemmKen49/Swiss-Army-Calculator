@@ -9,6 +9,7 @@ enum class MenuKind { CONSTANTS, CONVERSIONS, ANGLES, CLEAR, MODE, RELATIONS }
 enum class CalcMode(val label: String) {
     DEFAULT("Calculator"), EQUATION("Equation solver"), MATRIX("Matrices"), STATISTICS("Statistics"), VENN("Venn diagram"), TRIG("Trigonometry"),
     SEQUENCE("Sequences and series"), LOGEXP("Logs and exponents"),
+    VECTORS("Vectors"), INDEX("Price index numbers"),
 }
 
 /** Everything a key can do. */
