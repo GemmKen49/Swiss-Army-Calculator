@@ -161,7 +161,7 @@ private fun SolvePage(model: AppViewModel, defs: Map<String, Expr>) {
         val right = if (sides.size == 2) ExprParser.parse(sides[1], defs) else ExprParser.parse("0")
         FunctionWork.solve(left, right)
     }
-    Show(result)
+    ShowWork(result)
 }
 
 @Composable
