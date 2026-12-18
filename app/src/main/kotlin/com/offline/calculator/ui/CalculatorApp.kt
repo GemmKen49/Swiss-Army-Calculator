@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,6 +23,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.offline.calculator.guide.Guide
+import com.offline.calculator.guide.GuideTopic
+import com.offline.calculator.ui.common.GuideDialog
 import com.offline.calculator.AppViewModel
 import com.offline.calculator.R
 import com.offline.calculator.calc.CalcMode
@@ -47,6 +51,16 @@ private enum class Page { NONE, HISTORY, SETTINGS }
 fun CalculatorApp(model: AppViewModel, settings: Settings) {
     var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
     var page by rememberSaveable { mutableStateOf(Page.NONE) }
+    var guideOpen by rememberSaveable { mutableStateOf(false) }
+    // The info button explains the screen you are on, or everything from the home screen.
+    val guideTopic: GuideTopic? = when {
+        page == Page.HISTORY -> GuideTopic.HISTORY
+        page == Page.SETTINGS -> GuideTopic.SETTINGS
+        tab == Tab.HOME -> null
+        tab == Tab.GRAPH -> GuideTopic.GRAPH
+        tab == Tab.CONVERT -> GuideTopic.CONVERTER
+        else -> Guide.topicFor(model.mode)
+    }
     // Choosing a mode from any screen shows it.
     var seenChoices by rememberSaveable { mutableStateOf(model.modeChoices) }
     LaunchedEffect(model.modeChoices) {
@@ -65,7 +79,7 @@ fun CalculatorApp(model: AppViewModel, settings: Settings) {
             TopBar(model, settings, tab, page, onHome = {
                 tab = Tab.HOME
                 page = Page.NONE
-            }) { next -> page = if (page == next) Page.NONE else next }
+            }, onInfo = { guideOpen = true }) { next -> page = if (page == next) Page.NONE else next }
         },
     ) { padding ->
         BoxWithConstraints(Modifier.padding(padding).consumeWindowInsets(padding).imePadding().fillMaxSize()) {
@@ -95,34 +109,65 @@ fun CalculatorApp(model: AppViewModel, settings: Settings) {
                 }
             }
             model.question?.let { QuestionDialog(model, it) }
+            if (guideOpen) GuideDialog(guideTopic) { guideOpen = false }
         }
     }
 }
 
-/** Home and the keyboard switch on the left, undo and redo in the middle, History and Settings on the right. */
+/**
+ * Home and the keyboard switch on the left, undo and redo in the middle, Guide, History and Settings on the right.
+ * On a narrow screen the three groups share the width instead, so the middle one can never run into the others.
+ */
 @Composable
-private fun TopBar(model: AppViewModel, settings: Settings, tab: Tab, page: Page, onHome: () -> Unit, onPage: (Page) -> Unit) {
-    Box(Modifier.fillMaxWidth().statusBarsPadding().height(52.dp).padding(horizontal = 8.dp)) {
-        if (page == Page.NONE) {
-            Row(Modifier.align(Alignment.CenterStart), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                IconKey(R.drawable.ic_home, "Home", settings, selected = tab == Tab.HOME, onClick = onHome)
-                IconKey(
-                    R.drawable.ic_keyboard, "Phone keyboard", settings, selected = settings.systemKeyboard,
-                ) { model.update { it.copy(systemKeyboard = !it.systemKeyboard) } }
-            }
-            // The home screen has nothing to undo.
-            if (tab != Tab.HOME) {
+private fun TopBar(
+    model: AppViewModel, settings: Settings, tab: Tab, page: Page,
+    onHome: () -> Unit, onInfo: () -> Unit, onPage: (Page) -> Unit,
+) {
+    // The home screen has nothing to undo, and the pages opened from the bar have their own controls.
+    val showUndo = page == Page.NONE && tab != Tab.HOME
+    BoxWithConstraints(Modifier.fillMaxWidth().statusBarsPadding().height(52.dp).padding(horizontal = 8.dp)) {
+        if (maxWidth >= 396.dp) {
+            Box(Modifier.align(Alignment.CenterStart)) { TopLeft(model, settings, tab, page, onHome, onPage) }
+            if (showUndo) {
                 Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     UndoButtons(model, settings, tab)
                 }
             }
+            Box(Modifier.align(Alignment.CenterEnd)) { TopRight(settings, page, onInfo, onPage) }
         } else {
-            IconKey(R.drawable.ic_back, "Back", settings, Modifier.align(Alignment.CenterStart)) { onPage(page) }
+            Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                TopLeft(model, settings, tab, page, onHome, onPage)
+                Spacer(Modifier.weight(1f))
+                if (showUndo) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { UndoButtons(model, settings, tab) }
+                    Spacer(Modifier.weight(1f))
+                }
+                TopRight(settings, page, onInfo, onPage)
+            }
         }
-        Row(Modifier.align(Alignment.CenterEnd), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            IconKey(R.drawable.ic_history, "History", settings, selected = page == Page.HISTORY) { onPage(Page.HISTORY) }
-            IconKey(R.drawable.ic_settings, "Settings", settings, selected = page == Page.SETTINGS) { onPage(Page.SETTINGS) }
+    }
+}
+
+@Composable
+private fun TopLeft(model: AppViewModel, settings: Settings, tab: Tab, page: Page, onHome: () -> Unit, onPage: (Page) -> Unit) {
+    if (page == Page.NONE) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            IconKey(R.drawable.ic_home, "Home", settings, selected = tab == Tab.HOME, onClick = onHome)
+            IconKey(
+                R.drawable.ic_keyboard, "Phone keyboard", settings, selected = settings.systemKeyboard,
+            ) { model.update { it.copy(systemKeyboard = !it.systemKeyboard) } }
         }
+    } else {
+        IconKey(R.drawable.ic_back, "Back", settings) { onPage(page) }
+    }
+}
+
+@Composable
+private fun TopRight(settings: Settings, page: Page, onInfo: () -> Unit, onPage: (Page) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        IconKey(R.drawable.ic_info, "Guide", settings, onClick = onInfo)
+        IconKey(R.drawable.ic_history, "History", settings, selected = page == Page.HISTORY) { onPage(Page.HISTORY) }
+        IconKey(R.drawable.ic_settings, "Settings", settings, selected = page == Page.SETTINGS) { onPage(Page.SETTINGS) }
     }
 }
 

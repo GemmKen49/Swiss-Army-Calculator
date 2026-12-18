@@ -27,6 +27,30 @@ class TrigTest {
     }
 
     @Test
+    fun radianStepsThatDoNotDivideATurnStayOnTheirOwnMultiples() {
+        for (stepRad in listOf(0.1, 0.3, 0.4, 0.7)) {
+            val step = Math.toDegrees(stepRad)
+            var degrees = 0.0
+            while (degrees < 360) {
+                val snapped = UnitCircle.snapped(degrees, step)
+                val inSteps = snapped / step
+                // Either 0 (a full turn counts as 0) or a whole number of steps.
+                assertTrue("$stepRad at $degrees gave $snapped", snapped == 0.0 || Math.abs(inSteps - Math.rint(inSteps)) < 1e-9)
+                assertTrue(snapped in 0.0..360.0)
+                degrees += 0.37
+            }
+        }
+        val tenth = Math.toDegrees(0.1)
+        // Just short of a full turn goes to 0, not to 6.3 rad wrapped round to 0.017 rad.
+        assertEquals(0.0, UnitCircle.snapped(Math.toDegrees(6.27), tenth), 1e-9)
+        assertEquals(Math.toDegrees(6.2), UnitCircle.snapped(Math.toDegrees(6.22), tenth), 1e-9)
+        assertEquals(Math.toDegrees(0.1), UnitCircle.snapped(Math.toDegrees(0.12), tenth), 1e-9)
+        assertEquals(0.0, UnitCircle.snapped(Math.toDegrees(0.04), tenth), 1e-9)
+        // Steps that divide the turn still reach 0 from just below it.
+        assertEquals(0.0, UnitCircle.snapped(Math.toDegrees(6.2), Math.toDegrees(Math.PI / 12)), 1e-9)
+    }
+
+    @Test
     fun exactValuesInEveryQuadrant() {
         assertEquals("1/2", exact(30.0)["sin"])
         assertEquals("√3/2", exact(30.0)["cos"])

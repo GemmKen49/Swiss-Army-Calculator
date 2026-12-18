@@ -33,7 +33,9 @@ Theme, colour, button shape, spacing and text size can also be changed in the ap
 ## Using the calculator
 - The keypad has two layouts: number pad and function keys. Switch with `ƒ(x)` / `123`.
 - Gold labels need SHIFT. ALPHA opens a QWERTY keyboard (memories A–F, X, Y, M, and `=`).
-- Top bar: phone keyboard, undo and redo (separate for each screen), History and Settings.
+- Top bar: home, phone keyboard, undo and redo (separate for each screen), the **info guide**, History and Settings.
+- The info button (ⓘ, beside History) opens a guide to the screen you are on: what each page does, with examples. From the home screen
+  it lists every tool's entry. The text is in `.../guide/Guide.kt` if you want to change it.
 - SHIFT Ans (DRG) switches DEG / RAD / GRA.
 - `⏎` adds a line. After `=`, the next key starts a new line; an operator starts it with `Ans`.
 - Tap an answer to cycle fraction, mixed number and decimal.
@@ -62,7 +64,7 @@ The angle button on the plot switches that tab between DEG, RAD and GRA.
   Android will not install an update over the existing app.
 
 ## Modes, memories and number bases
-- The app opens on **Home**, a list of everything it can do in two columns. The home icon at the top left
+- The app opens on **Home**, a list of everything it can do in two columns, in alphabetical order. The home icon at the top left
   (beside the keyboard icon) returns there; the bottom navigation bar is gone.
 - Home is also how you switch modes: its cards open the Calculator, Graph, Converter, Equation solver,
   Matrices, Statistics or Venn diagram directly. There is no separate Mode button.
@@ -79,7 +81,7 @@ The angle button on the plot switches that tab between DEG, RAD and GRA.
   The keypad has Ans and = ; ( and ) sit in its top bar.
 - **Trigonometry** (Home card): the **Unit circle** page is a space like the graph's. The hand turns only with the round handle at its
   end (it moves along the circle) or with the angle box; drag anywhere else to move the view, pinch to zoom. The angle box takes degrees or radians (`π/6` works); the unit button inside its left end switches
-  between them. **Snap** at its right is a step in that unit (blank is free). Degrees and radians each keep their own snap step in that one box: it shows the step for the unit you are in. Buttons at the top right: lock
+  between them. **Snap** at its right is a step in that unit (blank is free). Degrees and radians each keep their own snap step in that one box (a step that does not divide a full turn, such as 0.1 rad, stops at its last multiple and then goes to 0): it shows the step for the unit you are in. Buttons at the top right: lock
   (sideways, up and down, zoom), tangent line (drawn in green like the sin and cos lines: the hand carried on to the line x = 1), a floating **Values** window you can drag around (sin, cos, tan, csc,
   sec, cot as exact values for multiples of 15° and as decimals, plus the point), and reset view. The **Details**
   section (angle in both units, quadrant, reference angle, same-direction angles) folds away and is remembered.

@@ -33,10 +33,16 @@ object UnitCircle {
      */
     fun snapped(degrees: Double, stepDegrees: Double?): Double {
         val angle = normalized(degrees)
-        val moved = if (stepDegrees != null && stepDegrees > 0) {
-            Math.rint(angle / stepDegrees) * stepDegrees
-        } else {
-            Math.rint(angle * 10) / 10.0
+        if (stepDegrees == null || stepDegrees <= 0) return normalized(Math.rint(angle * 10) / 10.0)
+        // Only multiples of the step inside one turn count. A step that does not divide 360 evenly
+        // (0.1 rad, say) would otherwise round past a full turn and wrap to an angle that is no
+        // multiple of the step at all, which showed up as a jump near 0.
+        val below = Math.floor(angle / stepDegrees) * stepDegrees
+        val above = below + stepDegrees
+        val moved = when {
+            above > 360 + 1e-9 -> if (360 - angle < angle - below) 360.0 else below
+            angle - below <= above - angle -> below
+            else -> above
         }
         return normalized(moved)
     }

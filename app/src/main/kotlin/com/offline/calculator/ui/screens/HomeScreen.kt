@@ -29,7 +29,7 @@ enum class Destination { CALCULATOR, GRAPH, CONVERTER, EQUATIONS, MATRICES, STAT
 
 private class Capability(val destination: Destination, val symbol: String, val title: String)
 
-/** EDIT THIS LIST to rename, reorder, add or remove the cards on the home screen. */
+/** EDIT THIS LIST to rename, add or remove the cards on the home screen. They are shown in alphabetical order. */
 private val capabilities = listOf(
     Capability(Destination.CALCULATOR, "±", "Calculator"),
     Capability(Destination.GRAPH, "ƒ", "Graph"),
@@ -44,7 +44,7 @@ private val capabilities = listOf(
     Capability(Destination.VECTORS, "→", "Vectors"),
     Capability(Destination.INDEX, "%", "Price index"),
     Capability(Destination.FUNCTIONS, "f(x)", "Functions"),
-)
+).sortedBy { it.title.lowercase() }
 
 /** The mode the calculator opens in for a card, or null if the card is another screen. */
 fun Destination.mode(): CalcMode? = when (this) {

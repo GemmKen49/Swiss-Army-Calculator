@@ -25,6 +25,7 @@ app/src/main/kotlin/com/offline/calculator/graph/GraphMath.kt
 app/src/main/kotlin/com/offline/calculator/graph/GraphTabs.kt
 app/src/main/kotlin/com/offline/calculator/graph/Implicit.kt
 app/src/main/kotlin/com/offline/calculator/graph/Transforms.kt
+app/src/main/kotlin/com/offline/calculator/guide/Guide.kt
 app/src/main/kotlin/com/offline/calculator/indexes/IndexNumbers.kt
 app/src/main/kotlin/com/offline/calculator/logexp/LogExp.kt
 app/src/main/kotlin/com/offline/calculator/mathedit/Editor.kt
@@ -43,6 +44,7 @@ app/src/main/kotlin/com/offline/calculator/ui/common/BrowserTabs.kt
 app/src/main/kotlin/com/offline/calculator/ui/common/Components.kt
 app/src/main/kotlin/com/offline/calculator/ui/common/EditorPanel.kt
 app/src/main/kotlin/com/offline/calculator/ui/common/FocusAway.kt
+app/src/main/kotlin/com/offline/calculator/ui/common/GuideDialog.kt
 app/src/main/kotlin/com/offline/calculator/ui/common/IconKey.kt
 app/src/main/kotlin/com/offline/calculator/ui/common/ImageSaver.kt
 app/src/main/kotlin/com/offline/calculator/ui/common/KeyLayouts.kt
@@ -86,6 +88,7 @@ app/src/main/res/drawable/ic_back.xml
 app/src/main/res/drawable/ic_delete.xml
 app/src/main/res/drawable/ic_history.xml
 app/src/main/res/drawable/ic_home.xml
+app/src/main/res/drawable/ic_info.xml
 app/src/main/res/drawable/ic_keyboard.xml
 app/src/main/res/drawable/ic_launcher_foreground.xml
 app/src/main/res/drawable/ic_lock.xml
@@ -109,6 +112,7 @@ app/src/test/kotlin/com/offline/calculator/ArrowDiagramTest.kt
 app/src/test/kotlin/com/offline/calculator/CalculatorTest.kt
 app/src/test/kotlin/com/offline/calculator/FunctionsTest.kt
 app/src/test/kotlin/com/offline/calculator/GraphLineTest.kt
+app/src/test/kotlin/com/offline/calculator/GuideTest.kt
 app/src/test/kotlin/com/offline/calculator/ImplicitTest.kt
 app/src/test/kotlin/com/offline/calculator/IndexNumbersTest.kt
 app/src/test/kotlin/com/offline/calculator/LogExpTest.kt
