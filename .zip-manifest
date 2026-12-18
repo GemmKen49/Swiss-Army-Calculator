@@ -5,6 +5,7 @@ app/build.gradle.kts
 app/src/main/AndroidManifest.xml
 app/src/main/kotlin/com/offline/calculator/AppViewModel.kt
 app/src/main/kotlin/com/offline/calculator/MainActivity.kt
+app/src/main/kotlin/com/offline/calculator/calc/Algebra.kt
 app/src/main/kotlin/com/offline/calculator/calc/EditorSession.kt
 app/src/main/kotlin/com/offline/calculator/calc/Notebook.kt
 app/src/main/kotlin/com/offline/calculator/calc/ScientificKeys.kt
@@ -44,7 +45,6 @@ app/src/main/kotlin/com/offline/calculator/ui/common/BrowserTabs.kt
 app/src/main/kotlin/com/offline/calculator/ui/common/Components.kt
 app/src/main/kotlin/com/offline/calculator/ui/common/EditorPanel.kt
 app/src/main/kotlin/com/offline/calculator/ui/common/FocusAway.kt
-app/src/main/kotlin/com/offline/calculator/ui/common/GuideDialog.kt
 app/src/main/kotlin/com/offline/calculator/ui/common/IconKey.kt
 app/src/main/kotlin/com/offline/calculator/ui/common/ImageSaver.kt
 app/src/main/kotlin/com/offline/calculator/ui/common/KeyLayouts.kt
@@ -63,6 +63,7 @@ app/src/main/kotlin/com/offline/calculator/ui/screens/FunctionDialog.kt
 app/src/main/kotlin/com/offline/calculator/ui/screens/FunctionsScreen.kt
 app/src/main/kotlin/com/offline/calculator/ui/screens/GraphPages.kt
 app/src/main/kotlin/com/offline/calculator/ui/screens/GraphScreen.kt
+app/src/main/kotlin/com/offline/calculator/ui/screens/GuideScreen.kt
 app/src/main/kotlin/com/offline/calculator/ui/screens/HistoryScreen.kt
 app/src/main/kotlin/com/offline/calculator/ui/screens/HomeScreen.kt
 app/src/main/kotlin/com/offline/calculator/ui/screens/IndexScreen.kt
@@ -108,9 +109,11 @@ app/src/main/res/values/colors.xml
 app/src/main/res/values/strings.xml
 app/src/main/res/values/themes.xml
 app/src/main/res/xml/data_extraction_rules.xml
+app/src/test/kotlin/com/offline/calculator/AlgebraTest.kt
 app/src/test/kotlin/com/offline/calculator/ArrowDiagramTest.kt
 app/src/test/kotlin/com/offline/calculator/CalculatorTest.kt
 app/src/test/kotlin/com/offline/calculator/FunctionsTest.kt
+app/src/test/kotlin/com/offline/calculator/GraphAngleTest.kt
 app/src/test/kotlin/com/offline/calculator/GraphLineTest.kt
 app/src/test/kotlin/com/offline/calculator/GuideTest.kt
 app/src/test/kotlin/com/offline/calculator/ImplicitTest.kt

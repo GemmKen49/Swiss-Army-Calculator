@@ -67,6 +67,7 @@ import androidx.compose.ui.unit.sp
 import com.offline.calculator.AppViewModel
 import com.offline.calculator.R
 import com.offline.calculator.calc.Line
+import com.offline.calculator.calc.MemoryName
 import com.offline.calculator.calc.ScientificKeys
 import com.offline.calculator.data.Settings
 import com.offline.calculator.engine.AngleMode
@@ -247,7 +248,7 @@ fun GraphScreen(model: AppViewModel, settings: Settings, panelHeight: Dp) {
     fun showMode(next: GraphMode) = model.setStatPref(modeKey, next.name)
     val memories = model.notebook.variables
     val lines = tab.functions.lines
-    val letters = tab.sliders.map { it.name }.toSet()
+    val letters = graphLetters(tab, model.notebook.named)
     // Slider values are looked up by name, like the named memories.
     val named = model.notebook.named + tab.sliders.associate { it.name.toString() to it.value }
     val drawn = remember(lines.map { it.editor.nodes to it.tag }, memories, named, letters, tab.angle, tab.type) {
@@ -295,6 +296,14 @@ fun GraphScreen(model: AppViewModel, settings: Settings, panelHeight: Dp) {
         }
     }
 }
+
+/**
+ * The letters a function may use besides x: the plot's sliders, and the letters given a value in the calculator
+ * (a=2), except x, y and r, which a graph already uses for itself.
+ */
+private fun graphLetters(tab: GraphTab, named: Map<String, Double>): Set<Char> =
+    tab.sliders.map { it.name }.toSet() +
+        named.keys.mapNotNull { it.singleOrNull() }.filter { it in MemoryName.BY_NAME && it !in "xyr" }
 
 /** Browser-style tabs named after their plots. */
 @Composable
@@ -1018,7 +1027,7 @@ private fun FunctionEditor(
     var changing by remember(tab.id) { mutableStateOf<Int?>(null) }
     var sliderDialog by remember(tab.id) { mutableStateOf(false) }
     var editedSlider by remember(tab.id) { mutableStateOf<GraphSlider?>(null) }
-    val letters = tab.sliders.map { it.name }.toSet()
+    val letters = graphLetters(tab, named)
 
     Box(modifier.padding(bottom = 4.dp)) {
         Column(Modifier.fillMaxSize()) {

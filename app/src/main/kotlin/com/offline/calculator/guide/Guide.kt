@@ -11,8 +11,9 @@ class GuideSection(val heading: String, val points: List<String>)
 class GuideEntry(val topic: GuideTopic, val title: String, val summary: String, val sections: List<GuideSection>)
 
 /**
- * The text behind the info button. EDIT THIS FILE to change or add guide entries; the button shows the entry for the
- * screen you are on, or every entry from the home screen. Each point is one short sentence or example.
+ * The text behind the info button. EDIT THIS FILE to change or add guide entries; the button opens the guide on the
+ * entry for the screen you are on, or on the list of every entry from the home screen. Each point is one short
+ * sentence or example.
  */
 object Guide {
     /** The calculator's modes each have an entry; the compiler stops here when a new mode is added. */
@@ -61,8 +62,12 @@ object Guide {
                 ),
                 s(
                     "Memories and solving",
-                    "A=2 on a line of its own stores 2 in memory A (also B–F, Y, M). The value can be an expression, like B=A+1.",
-                    "STO (SHIFT RCL) asks for a name of up to 3 characters to keep the answer under. RCL lists what you have stored.",
+                    "a=2 on a line of its own stores 2 under the letter a. Any letter works, and a and A are different. The value can be an expression, like b=a+1.",
+                    "Assign again to change it: a=6 replaces the 2. Lines above keep the answers they had.",
+                    "e, E and X keep their jobs (Euler's number, ×10ⁿ and the SOLVE unknown), so they can't be assigned.",
+                    "A letter with no value yet stays a letter, and the expression is tidied up: a+1+1 gives a+2, a*2 gives 2a, (a+1)^2 gives a²+2a+1. Give the letter a value and it becomes a number.",
+                    "Expressions that are not simply sums of terms, such as sin(a) or 1/a, are shown as you typed them.",
+                    "STO (SHIFT RCL) asks for a name of up to 3 characters to keep the answer under. RCL lists what you have stored, including letters you assigned. A one-letter name does the same as assigning that letter.",
                     "SOLVE (SHIFT CALC) solves an equation such as X^2=9 for X. CALC asks for a value for each memory in the expression.",
                     "∫, d/dx and Σ work in X. Switch the angle unit to RAD before calculus with trigonometry.",
                 ),
@@ -140,7 +145,7 @@ object Guide {
                     "Tabs and setup",
                     "Each tab is a plot. + opens a new one on a setup screen: name, type (standard, radial or arrow diagram), ranges and grid steps.",
                     "Change these later under Display. The axis scale is even (1 : 1) by default; it can also be a custom ratio or stretched.",
-                    "The buttons down the right side zoom, reset the view, lock movement and switch DEG / RAD / GRA for that tab.",
+                    "The buttons down the right side zoom, reset the view, lock movement and switch DEG / RAD / GRA for that tab. A new tab starts in the angle unit chosen in Settings.",
                 ),
                 s(
                     "Functions",
@@ -148,6 +153,7 @@ object Guide {
                     "Equations in x and y work too: x²+y²=10. Type y with the ALPHA keyboard. y ≥ x² shades a region.",
                     "SHIFT = on the graph keypad offers <, >, ≤ and ≥.",
                     "+ Slider adds a letter you can drag between a minimum and maximum, for curves like y = a·x².",
+                    "A letter you gave a value in the calculator (a=2) also works in a function, except x, y and r, which a graph uses itself.",
                 ),
                 s(
                     "On the plot",
@@ -362,7 +368,7 @@ object Guide {
                     "Options",
                     "Theme (follow the phone, light, dark or black), colour (including colours from your wallpaper) and button shape (circle, rounded or square).",
                     "Button spacing and button text size, with a preview of the keypad underneath.",
-                    "Angle unit for the calculator: DEG, RAD or GRA. Graph tabs have their own.",
+                    "Angle unit for the calculator: DEG, RAD or GRA. New graph tabs start in it, and each tab then has its own button.",
                     "Vibrate on key press.",
                     "Reset appearance puts the look back to the defaults.",
                     "The phone keyboard switch is the keyboard icon in the top bar.",

@@ -25,7 +25,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.offline.calculator.guide.Guide
 import com.offline.calculator.guide.GuideTopic
-import com.offline.calculator.ui.common.GuideDialog
 import com.offline.calculator.AppViewModel
 import com.offline.calculator.R
 import com.offline.calculator.calc.CalcMode
@@ -37,6 +36,7 @@ import com.offline.calculator.ui.screens.CalculatorScreen
 import com.offline.calculator.ui.screens.ConverterScreen
 import com.offline.calculator.ui.screens.Destination
 import com.offline.calculator.ui.screens.GraphScreen
+import com.offline.calculator.ui.screens.GuideScreen
 import com.offline.calculator.ui.screens.HomeScreen
 import com.offline.calculator.ui.screens.HistoryScreen
 import com.offline.calculator.ui.screens.SettingsScreen
@@ -45,14 +45,14 @@ import com.offline.calculator.ui.screens.mode
 private enum class Tab { HOME, CALCULATOR, GRAPH, CONVERT }
 
 /** Screens opened from the top bar, shown over the current tab. */
-private enum class Page { NONE, HISTORY, SETTINGS }
+private enum class Page { NONE, HISTORY, SETTINGS, GUIDE }
 
 @Composable
 fun CalculatorApp(model: AppViewModel, settings: Settings) {
     var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
     var page by rememberSaveable { mutableStateOf(Page.NONE) }
-    var guideOpen by rememberSaveable { mutableStateOf(false) }
-    // The info button explains the screen you are on, or everything from the home screen.
+    // The guide opens on the screen you were on (or its list of everything from the home screen), and keeps that start.
+    var guideStart by rememberSaveable { mutableStateOf<String?>(null) }
     val guideTopic: GuideTopic? = when {
         page == Page.HISTORY -> GuideTopic.HISTORY
         page == Page.SETTINGS -> GuideTopic.SETTINGS
@@ -79,7 +79,14 @@ fun CalculatorApp(model: AppViewModel, settings: Settings) {
             TopBar(model, settings, tab, page, onHome = {
                 tab = Tab.HOME
                 page = Page.NONE
-            }, onInfo = { guideOpen = true }) { next -> page = if (page == next) Page.NONE else next }
+            }, onInfo = {
+                if (page == Page.GUIDE) {
+                    page = Page.NONE
+                } else {
+                    guideStart = guideTopic?.name
+                    page = Page.GUIDE
+                }
+            }) { next -> page = if (page == next) Page.NONE else next }
         },
     ) { padding ->
         BoxWithConstraints(Modifier.padding(padding).consumeWindowInsets(padding).imePadding().fillMaxSize()) {
@@ -92,6 +99,7 @@ fun CalculatorApp(model: AppViewModel, settings: Settings) {
                     page = Page.NONE
                 }
                 Page.SETTINGS -> SettingsScreen(model, settings)
+                Page.GUIDE -> GuideScreen(GuideTopic.entries.firstOrNull { it.name == guideStart }, settings)
                 Page.NONE -> when (tab) {
                     Tab.HOME -> HomeScreen(settings) { destination ->
                         val mode = destination.mode()
@@ -109,7 +117,6 @@ fun CalculatorApp(model: AppViewModel, settings: Settings) {
                 }
             }
             model.question?.let { QuestionDialog(model, it) }
-            if (guideOpen) GuideDialog(guideTopic) { guideOpen = false }
         }
     }
 }
@@ -165,7 +172,7 @@ private fun TopLeft(model: AppViewModel, settings: Settings, tab: Tab, page: Pag
 @Composable
 private fun TopRight(settings: Settings, page: Page, onInfo: () -> Unit, onPage: (Page) -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        IconKey(R.drawable.ic_info, "Guide", settings, onClick = onInfo)
+        IconKey(R.drawable.ic_info, "Guide", settings, selected = page == Page.GUIDE, onClick = onInfo)
         IconKey(R.drawable.ic_history, "History", settings, selected = page == Page.HISTORY) { onPage(Page.HISTORY) }
         IconKey(R.drawable.ic_settings, "Settings", settings, selected = page == Page.SETTINGS) { onPage(Page.SETTINGS) }
     }

@@ -38,6 +38,7 @@ import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -65,9 +66,115 @@ class ModesTest {
         assertEquals(6.0, state.variables['B'] ?: 0.0, 0.0)
         state = enter(state, "M=1÷4")
         assertEquals(0.25, state.variables['M'] ?: 0.0, 0.0)
-        // X stays a solve-for unknown: X²=4 is an equation, not an assignment
-        val solved = enter(Notebook(), "X=5")
-        assertEquals(5.0, solved.variables['X'] ?: 0.0, 1e-6)
+        // X is kept for SOLVE, so it cannot be assigned
+        val refused = enter(Notebook(), "X=5")
+        assertTrue(refused.line.error?.contains("SOLVE") == true)
+        assertNull(refused.variables['X'])
+    }
+
+    private fun lastAnswer(state: Notebook) = state.lines.last { it.answer != null }.answer?.text()
+
+    @Test fun anyLetterCanBeAssignedAndRenewed() {
+        var state = enter(Notebook(), "a=2")
+        assertEquals(2.0, state.named["a"] ?: 0.0, 0.0)
+        assertEquals("a = 2", lastAnswer(state))
+        state = enter(state, "a+1")
+        assertEquals("3", lastAnswer(state))
+        state = enter(state, "a=6")
+        assertEquals("a = 6", lastAnswer(state))
+        state = enter(state, "a+1")
+        assertEquals("7", lastAnswer(state))
+        // the earlier rows keep the answers they had
+        val shown = state.lines.mapNotNull { it.answer?.text() }
+        assertEquals(listOf("a = 2", "3", "a = 6", "7"), shown)
+        // a letter can count up from its own value
+        state = enter(state, "a=a+1")
+        assertEquals(7.0, enter(state, "a").line.answer?.value ?: 0.0, 0.0)
+        assertEquals(7.0, state.named["a"] ?: 0.0, 0.0)
+    }
+
+    @Test fun capitalsAndSmallLettersAreDifferentVariables() {
+        var state = enter(Notebook(), "a=2")
+        state = enter(state, "A=5")
+        state = enter(state, "z=1")
+        state = enter(state, "Z=9")
+        assertEquals(2.0, state.named["a"] ?: 0.0, 0.0)
+        assertEquals(5.0, state.variables['A'] ?: 0.0, 0.0)
+        assertEquals("10", lastAnswer(enter(state, "z+Z")))
+        assertEquals("7", lastAnswer(enter(state, "a+A")))
+    }
+
+    @Test fun eAndEAndXKeepTheirJobs() {
+        for ((typed, word) in listOf("e=2" to "Euler", "E=2" to "10", "X=2" to "SOLVE")) {
+            val state = enter(Notebook(), typed)
+            assertTrue("$typed gave ${state.line.error}", state.line.error?.contains(word) == true)
+            assertNull(state.line.answer)
+        }
+        assertEquals("2.71828182846", lastAnswer(enter(Notebook(), "e")))
+        assertEquals("1500", lastAnswer(enter(Notebook(), "1.5E3")))
+    }
+
+    @Test fun lettersWithNoValueAreTidiedUp() {
+        fun tidy(text: String, state: Notebook = Notebook()) = lastAnswer(enter(state, text))
+        assertEquals("a+1", tidy("a+1"))
+        assertEquals("2a", tidy("a*2"))
+        assertEquals("a+2", tidy("a+1+1"))
+        assertEquals("5a", tidy("2a+3a"))
+        assertEquals("a²+2a+1", tidy("(a+1)^2"))
+        assertEquals("ab+b", tidy("a*b+b"))
+        assertEquals("a+b", tidy("b+a"))
+        assertEquals("-a+1", tidy("1-a"))
+        assertEquals("a/3", tidy("a÷3"))
+        assertEquals("0.5a", tidy("a÷2"))
+        assertEquals("0.37a+1", tidy("a*0.37+1"))
+        assertEquals("1234.5a", tidy("a*1234.5"))
+        assertEquals("a+1  or  a-1", tidy("a±1"))
+        // values that are known are put in, the rest stays
+        val withA = enter(Notebook(), "a=2")
+        assertEquals("2b+4", tidy("a*b+a+a", withA))
+        assertEquals("b+1", tidy("b+1", withA))
+        // the capitals A–F, Y and M behave the same way now
+        assertEquals("A+1", tidy("A+1"))
+    }
+
+    @Test fun lettersThatCancelGiveANumberAndOddShapesAreEchoed() {
+        assertEquals("3", lastAnswer(enter(Notebook(), "a-a+3")))
+        // A curve that merely looks like a straight line or cubic near 0 (sin in degrees) is not reshaped
+        assertEquals("sin(a)", lastAnswer(enter(Notebook(), "sin(a)")))
+        assertEquals("sin(a)", lastAnswer(enter(Notebook(), "sin(a)", NotebookLogic(AngleMode.RAD))))
+        assertEquals("sin(a)+1+1", lastAnswer(enter(Notebook(), "sin(a)+1+1")))
+        assertEquals("√(a)", lastAnswer(enter(Notebook(), "√(a)")))
+        assertEquals("1/a", lastAnswer(enter(Notebook(), "1/a")))
+    }
+
+    @Test fun anAnswerWithLettersLeavesAnsAndStoresAlone() {
+        var state = enter(Notebook(), "2+3")
+        state = enter(state, "a+2")
+        assertEquals(5.0, state.ans ?: 0.0, 0.0)
+        val outcome = logic.run(state, Cmd.Store)
+        assertNull(outcome.prompt)
+        assertNull(logic.preview(logic.type(Notebook(), 'a').state.let { logic.type(it, '+').state }.let { logic.type(it, '1').state }))
+        val set = enter(Notebook(), "a=2")
+        val typed = "a+1".fold(set) { s, c -> logic.type(s, c).state }
+        assertEquals("3", logic.preview(typed))
+    }
+
+    @Test fun assignmentNeedsAValueOnTheRight() {
+        val state = enter(Notebook(), "b=a+1")
+        assertTrue(state.line.error?.contains("a has no value") == true)
+        assertNull(state.named["b"])
+        assertEquals(3.0, enter(enter(Notebook(), "a=2"), "b=a+1").named["b"] ?: 0.0, 0.0)
+    }
+
+    @Test fun lettersAndTidiedAnswersSurviveClosingTheApp() {
+        var state = enter(Notebook(), "a=2")
+        state = enter(state, "b+a+1")
+        val restored = NotebookCodec.decode(NotebookCodec.encode(state))
+        assertEquals(2.0, restored.named["a"] ?: 0.0, 0.0)
+        assertEquals("b+3", lastAnswer(restored))
+        assertTrue(restored.lines.last { it.answer != null }.answer!!.value.isNaN())
+        // and the letter is still usable
+        assertEquals("3", lastAnswer(enter(logic.newLine(restored), "a+1")))
     }
 
     @Test fun plusMinusGivesBothAnswers() {

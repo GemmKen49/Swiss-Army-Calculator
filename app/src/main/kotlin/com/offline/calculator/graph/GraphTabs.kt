@@ -72,8 +72,8 @@ data class GraphTab(
     val view: Viewport = bounds,
     /** Each line is one function. */
     val functions: Notebook = Notebook(),
-    /** Unit used by trig functions, and by θ in radial plots. */
-    val angle: AngleMode = AngleMode.RAD,
+    /** Unit used by trig functions, and by θ in radial plots. New tabs start in the angle unit chosen in Settings. */
+    val angle: AngleMode = AngleMode.DEG,
     /** Screen length of an x unit divided by that of a y unit; 1 is even, null stretches to fill. */
     val ratio: Double? = 1.0,
     /** Sliders the user added; each gives a letter or symbol an adjustable value. */
@@ -114,17 +114,17 @@ private fun freeName(tabs: List<GraphTab>): String {
 data class GraphBook(val tabs: List<GraphTab> = listOf(GraphTab(1, "Graph 1")), val active: Int = 0) {
     val tab get() = tabs[active.coerceIn(0, tabs.lastIndex)]
 
-    fun add(): GraphBook {
+    fun add(angle: AngleMode = AngleMode.DEG): GraphBook {
         val id = (tabs.maxOfOrNull { it.id } ?: 0) + 1
-        return GraphBook(tabs + GraphTab(id, freeName(tabs)), tabs.size)
+        return GraphBook(tabs + GraphTab(id, freeName(tabs), angle = angle), tabs.size)
     }
 
     /** Closing the last tab leaves a new, empty one. */
-    fun close(id: Int): GraphBook {
+    fun close(id: Int, angle: AngleMode = AngleMode.DEG): GraphBook {
         val index = tabs.indexOfFirst { it.id == id }
         if (index < 0) return this
         val rest = tabs.filterNot { it.id == id }
-        if (rest.isEmpty()) return GraphBook(listOf(GraphTab(id + 1, freeName(rest))))
+        if (rest.isEmpty()) return GraphBook(listOf(GraphTab(id + 1, freeName(rest), angle = angle)))
         val next = if (index < active) active - 1 else active
         return GraphBook(rest, next.coerceIn(0, rest.lastIndex))
     }

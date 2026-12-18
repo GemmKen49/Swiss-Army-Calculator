@@ -39,6 +39,8 @@ class Expression(
     /** Memories the text refers to, used by CALC to ask for values. */
     val variables: Set<Char>,
     private val body: (EvalContext) -> Double,
+    /** Letters from the set given to [ExpressionParser.parse] that the text uses, such as a or b. */
+    val letters: Set<Char> = emptySet(),
 ) {
     fun eval(context: EvalContext): Double = body(context)
 }
@@ -88,7 +90,7 @@ object ExpressionParser {
         data class Word(val name: String) : Token
         data class Symbol(val char: Char) : Token
         data class Variable(val name: Char) : Token
-        data class Named(val name: String) : Token
+        data class Named(val name: String, val letter: Boolean = false) : Token
     }
 
     private class Node(val isPercent: Boolean = false, val eval: (EvalContext) -> Double) {
@@ -102,7 +104,7 @@ object ExpressionParser {
         val parser = Parser(tokenize(source, letters))
         val root = parser.expression()
         parser.expectEnd()
-        return Expression(parser.used) { context -> root.eval(context) }
+        return Expression(parser.used, { context -> root.eval(context) }, parser.usedLetters)
     }
 
     /** Parses and evaluates, rejecting results that are not finite numbers. */
@@ -152,7 +154,7 @@ object ExpressionParser {
                 }
                 // A slider letter, unless it begins a function name such as "sin".
                 c in letters && words.none { it.length > 1 && source.startsWith(it, i, ignoreCase = true) } -> {
-                    tokens += Token.Named(c.toString())
+                    tokens += Token.Named(c.toString(), letter = true)
                     i++
                 }
                 // «name» is a memory the user named; RCL writes it this way so it never clashes with a function.
@@ -201,6 +203,7 @@ object ExpressionParser {
         private var position = 0
         private var depth = 0
         val used = mutableSetOf<Char>()
+        val usedLetters = mutableSetOf<Char>()
         /** Greater than 0 while inside ∫, Σ or d/dx, where X is the running value. */
         private var bound = 0
 
@@ -312,8 +315,11 @@ object ExpressionParser {
                 }
                 is Token.Word -> word(token.name)
                 is Token.Variable -> variable(token.name)
-                is Token.Named -> Node { context ->
-                    context.named[token.name] ?: throw CalcException("Nothing is stored as ${token.name}")
+                is Token.Named -> {
+                    if (token.letter) usedLetters += token.name[0]
+                    Node { context ->
+                        context.named[token.name] ?: throw CalcException("Nothing is stored as ${token.name}")
+                    }
                 }
             }
         }

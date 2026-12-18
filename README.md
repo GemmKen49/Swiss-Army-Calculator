@@ -34,15 +34,22 @@ Theme, colour, button shape, spacing and text size can also be changed in the ap
 - The keypad has two layouts: number pad and function keys. Switch with `ƒ(x)` / `123`.
 - Gold labels need SHIFT. ALPHA opens a QWERTY keyboard (memories A–F, X, Y, M, and `=`).
 - Top bar: home, phone keyboard, undo and redo (separate for each screen), the **info guide**, History and Settings.
-- The info button (ⓘ, beside History) opens a guide to the screen you are on: what each page does, with examples. From the home screen
-  it lists every tool's entry. The text is in `.../guide/Guide.kt` if you want to change it.
+- The info button (ⓘ, beside History) opens the guide as a full page. From a tool it opens on that tool's entry; from the home screen it
+  opens on the list of every entry. `‹ All topics` (or the system back gesture) returns to the list, and from there any entry can be
+  opened. The top bar's back arrow closes the guide. The text is in `.../guide/Guide.kt` if you want to change it.
 - SHIFT Ans (DRG) switches DEG / RAD / GRA.
 - `⏎` adds a line. After `=`, the next key starts a new line; an operator starts it with `Ans`.
 - Tap an answer to cycle fraction, mixed number and decimal.
 - ∫, d/dx and Σ use `X`. Set the angle unit to RAD for calculus with trigonometry.
 - SOLVE (SHIFT CALC) solves for `X`. CALC asks for each memory's value.
 - STO and RCL ask which memory to use.
-- `A=2` on its own stores 2 in memory A (also B–F, Y, M; `X` is kept for SOLVE). The value can be an expression, e.g. `B=A+1`.
+- `a=2` on its own stores 2 under the letter a. Every letter works (`a` and `A` are different); `e` (Euler's number), `E` (×10ⁿ) and `X`
+  (SOLVE) keep their jobs and say so if you try. The value can be an expression, e.g. `b=a+1`; assigning again replaces the value, and lines
+  above keep the answers they had. Letters are the same store as STO names, so RCL lists them, and they can be used in graph functions
+  (except x, y and r).
+- A letter with no value yet stays a letter and the expression is tidied up: `a+1` gives `a+1`, `a*2` gives `2a`, `a+1+1` gives `a+2`,
+  `(a+1)^2` gives `a²+2a+1`. It works for sums of terms with up to 4 letters; anything else, such as `sin(a)` or `1/a`, is shown as typed.
+  Letters that cancel (`a-a+3`) give an ordinary number.
 - SHIFT Σ types `±`. An answer with ± shows both readings, e.g. `3  or  -1` for `1±2`. Up to three ± signs per line.
 - Not included: a complex-number mode.
 
@@ -58,7 +65,7 @@ The axis scale is even (1 : 1) by default; it can be a custom x : y ratio or str
 The angle button on the plot switches that tab between DEG, RAD and GRA.
 
 ## Notes
-- Each graph tab has its own angle unit, separate from the calculator's.
+- Each graph tab has its own angle unit (the DEG / RAD / GRA button). A new tab starts in the unit chosen in Settings, which is DEG at first.
 - `200+10%` gives 220. `E` means scientific notation (`1.5E3`); `e` is the constant.
 - Signing: keep a private backup of your keystore values. Without the same key,
   Android will not install an update over the existing app.

@@ -312,7 +312,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     /** Functions saved by the version without tabs become the first tab. */
     private fun firstBook(functions: List<String>): GraphBook {
         val lines = functions.map { Line(Editor(MathCodec.fromText(it)).toEnd()) }.ifEmpty { listOf(Line()) }
-        return GraphBook(listOf(GraphTab(1, "Graph 1", functions = Notebook(lines), configured = true)))
+        // These were drawn in radians before tabs existed, so they stay in radians.
+        return GraphBook(listOf(GraphTab(1, "Graph 1", functions = Notebook(lines), angle = AngleMode.RAD, configured = true)))
     }
 
     fun update(change: (Settings) -> Settings) {
@@ -367,13 +368,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun updateTab(id: Int, change: (GraphTab) -> GraphTab) = keepBook(book.update(id, change))
 
-    fun addTab() = keepBook(book.add())
+    fun addTab() = keepBook(book.add(settings.value.angleMode))
 
     fun selectTab(index: Int) = keepBook(book.copy(active = index))
 
     fun closeTab(id: Int) {
         graphSessions.remove(id)
-        keepBook(book.close(id))
+        keepBook(book.close(id, settings.value.angleMode))
     }
 
     fun record(expression: String, value: String) {

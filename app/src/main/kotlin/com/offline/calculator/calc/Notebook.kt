@@ -4,6 +4,7 @@ import com.offline.calculator.engine.AngleMode
 import com.offline.calculator.engine.Budget
 import com.offline.calculator.engine.CalcException
 import com.offline.calculator.engine.EvalContext
+import com.offline.calculator.engine.Expression
 import com.offline.calculator.engine.ExpressionParser
 import com.offline.calculator.engine.NumberFormat
 import com.offline.calculator.engine.Numerics
@@ -15,6 +16,7 @@ import com.offline.calculator.mathedit.Cursor
 import com.offline.calculator.mathedit.Editor
 import com.offline.calculator.mathedit.Linearizer
 import com.offline.calculator.mathedit.MathCodec
+import com.offline.calculator.mathedit.MathText
 import com.offline.calculator.mathedit.Node
 import kotlin.math.abs
 
@@ -123,8 +125,8 @@ fun expandPlusMinus(code: String): List<String> {
     }
 }
 
-/** A line such as A=2: one of the memories A–F, Y or M, then a value. (X is kept for solving.) */
-private val ASSIGNMENT = Regex("^([ABCDEFYM])=([^=]+)$")
+/** A line such as a=2: one letter, then a value. e, E and X are matched too, so they can say why they are refused. */
+private val ASSIGNMENT = Regex("^([A-Za-z])=([^=]+)$")
 
 /** Rules for the names typed in the STO box. */
 object MemoryName {
@@ -133,6 +135,23 @@ object MemoryName {
     /** Removes what cannot be part of a name and keeps the first [MAX] characters. */
     fun clean(text: String): String =
         text.filter { !it.isWhitespace() && !it.isISOControl() && it != '«' && it != '»' }.take(MAX)
+
+    /**
+     * The letters that can hold a value: a–z and A–Z (a and A are different). Three keep their jobs and are left out:
+     * e is Euler's number, E is the ×10ⁿ in 1.5E3 and X is what SOLVE solves for.
+     */
+    val ASSIGNABLE: Set<Char> = (('a'..'z') + ('A'..'Z')).filterNot { it in "eEX" }.toSet()
+
+    /** The assignable letters kept by name, like the STO names: all but the built-in memories A–F, Y and M. */
+    val BY_NAME: Set<Char> = ASSIGNABLE.filterNot { it in ExpressionParser.VARIABLES }.toSet()
+
+    /** Why [letter] cannot be assigned, or null if it can. */
+    fun refusal(letter: Char): String? = when (letter) {
+        'e' -> "e is Euler's number, so it can't be assigned"
+        'E' -> "E is the ×10ⁿ key, so it can't be assigned"
+        'X' -> "X is kept for SOLVE, so it can't be assigned"
+        else -> null
+    }
 
     /** A–F, X, Y and M are the built-in memories, also reachable from the ALPHA keyboard. */
     fun isClassic(name: String) = name.length == 1 && name[0] in ExpressionParser.VARIABLES
@@ -335,9 +354,30 @@ class NotebookLogic(
             if ('=' in code) return solve(state)
             val context = context(state)
             val readings = expandPlusMinus(code)
-            val expression = ExpressionParser.parse(readings[0])
-            val value = finite(expression.eval(context))
-            val others = readings.drop(1).map { finite(ExpressionParser.parse(it).eval(context)) }
+            val expressions = readings.map { ExpressionParser.parse(it, MemoryName.BY_NAME) }
+            // A letter with no value yet stays a letter: a+1+1 gives a+2, and a*2 gives 2a.
+            var collapsed: Double? = null
+            val free = freeLetters(state, expressions)
+            if (free.isNotEmpty()) {
+                val fits = expressions.map { fit(state, it, free) }
+                val single = fits.singleOrNull()?.let { Algebra.constantOf(it) }
+                if (single != null) {
+                    // The letters cancelled out, as in a-a+3, so it is an ordinary number after all.
+                    collapsed = single
+                } else {
+                    val shown = if (fits.all { it != null }) {
+                        val fractions = usesFraction(state.line.editor.nodes)
+                        fits.map { Algebra.text(free, it!!, fractions) }.distinct().joinToString("  or  ")
+                    } else {
+                        MathText.plain(state.line.editor.nodes)
+                    }
+                    // Nothing was calculated, so Ans is left as it was.
+                    val answer = Answer(Double.NaN, label = shown)
+                    return Outcome(finish(state, answer, null), record(state, answer))
+                }
+            }
+            val value = collapsed ?: finite(expressions[0].eval(context))
+            val others = if (collapsed != null) emptyList() else expressions.drop(1).map { finite(it.eval(context)) }
             val label = when {
                 others.isNotEmpty() -> null
                 context.outputs.isEmpty() -> null
@@ -367,11 +407,32 @@ class NotebookLogic(
         }
     }
 
-    /** A=2 stores 2 in memory A; the right side may use the memories, so A=A+1 counts up. */
+    /** The letters an expression uses that have no value yet, in the order they are written. */
+    private fun freeLetters(state: Notebook, expressions: List<Expression>): List<Char> = expressions.flatMap { e ->
+        // X is the SOLVE variable and, like Casio, reads 0 until it is set.
+        e.variables.filter { it != 'X' && it !in state.variables } + e.letters.filter { it.toString() !in state.named }
+    }.distinct().sortedWith(Algebra.letterOrder)
+
+    /** [expression] as terms of the [free] letters, or null if it is not a sum of terms. */
+    private fun fit(state: Notebook, expression: Expression, free: List<Char>): Map<Powers, Double>? =
+        Algebra.fit(free.size) { values ->
+            var variables = state.variables
+            var named = state.named
+            free.forEachIndexed { i, letter ->
+                if (letter in ExpressionParser.VARIABLES) variables = variables + (letter to values[i])
+                else named = named + (letter.toString() to values[i])
+            }
+            expression.eval(context(state).copy(variables = variables, named = named))
+        }
+
+    /** a=2 stores 2 under the letter a (any letter but e, E and X); the right side may use stored letters, so a=a+1 counts up. */
     private fun assign(state: Notebook, name: Char, right: String): Outcome {
         return try {
+            MemoryName.refusal(name)?.let { throw CalcException(it) }
             val context = context(state)
-            val value = finite(ExpressionParser.parse(right).eval(context))
+            val expression = ExpressionParser.parse(right, MemoryName.BY_NAME)
+            freeLetters(state, listOf(expression)).firstOrNull()?.let { throw CalcException("$it has no value yet") }
+            val value = finite(expression.eval(context))
             val fraction = NumberFormat.fraction(value)
             val format = if (usesFraction(state.line.editor.nodes) && fraction != null && fraction.denominator <= 10_000 && abs(value) < 1e6) {
                 Format.FRACTION
@@ -379,7 +440,11 @@ class NotebookLogic(
                 Format.DECIMAL
             }
             val answer = Answer(value, format, label = "$name = ${Answer(value, format).text()}")
-            val next = state.copy(ans = value, variables = state.variables + context.outputs + (name to value))
+            val next = if (name in ExpressionParser.VARIABLES) {
+                state.copy(ans = value, variables = state.variables + context.outputs + (name to value))
+            } else {
+                state.copy(ans = value, variables = state.variables + context.outputs, named = state.named + (name.toString() to value))
+            }
             Outcome(finish(next, answer, null), record(next, answer))
         } catch (e: CalcException) {
             Outcome(finish(state, null, e.message))
@@ -488,7 +553,7 @@ class NotebookLogic(
     private fun calc(state: Notebook): Outcome {
         if (state.line.editor.isEmpty) return Outcome(state)
         return try {
-            val used = ExpressionParser.parse(expandPlusMinus(Linearizer.code(state.line.editor.nodes)).first()).variables
+            val used = ExpressionParser.parse(expandPlusMinus(Linearizer.code(state.line.editor.nodes)).first(), MemoryName.BY_NAME).variables
             if (used.isEmpty()) evaluate(state)
             else Outcome(state, prompt = Prompt.Values(used.sorted().associateWith { state.variables[it] ?: 0.0 }))
         } catch (e: CalcException) {
@@ -505,7 +570,9 @@ class NotebookLogic(
 
     private fun askStore(state: Notebook): Outcome {
         val done = answered(state)
-        val value = done.state.line.answer?.value ?: done.state.ans.takeIf { state.line.editor.isEmpty } ?: return done
+        // An answer such as "a+2" has no number to store.
+        val value = done.state.line.answer?.let { it.value.takeIf { v -> !v.isNaN() } ?: return done }
+            ?: done.state.ans.takeIf { state.line.editor.isEmpty } ?: return done
         return done.copy(prompt = Prompt.Store(value))
     }
 
@@ -553,7 +620,7 @@ class NotebookLogic(
 
     private fun memoryAdd(state: Notebook, sign: Int): Outcome {
         val done = answered(state)
-        val value = done.state.line.answer?.value ?: return done
+        val value = done.state.line.answer?.value?.takeIf { !it.isNaN() } ?: return done
         val total = (done.state.variables['M'] ?: 0.0) + sign * value
         return done.copy(state = done.state.copy(variables = done.state.variables + ('M' to total)))
     }
@@ -573,7 +640,10 @@ class NotebookLogic(
             val code = Linearizer.code(line.editor.nodes)
             val skip = listOf("integ(", "sigma(", "ran", "pol(", "rec(", "=")
             if (skip.any { it in code } || code.toDoubleOrNull() != null) return null
-            NumberFormat.format(finite(ExpressionParser.parse(code).eval(context(state, Budget(10_000)))))
+            val expression = ExpressionParser.parse(code, MemoryName.BY_NAME)
+            // A letter with no value will give a tidied-up expression, not a number.
+            if (freeLetters(state, listOf(expression)).isNotEmpty()) return null
+            NumberFormat.format(finite(expression.eval(context(state, Budget(10_000)))))
         } catch (_: CalcException) {
             null
         }
