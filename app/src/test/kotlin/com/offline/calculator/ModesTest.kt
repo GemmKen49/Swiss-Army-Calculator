@@ -9,6 +9,7 @@ import com.offline.calculator.graph.GraphSlider
 import com.offline.calculator.engine.ExpressionParser
 import com.offline.calculator.engine.EvalContext
 import com.offline.calculator.calc.Line
+import com.offline.calculator.calc.expandPlusMinus
 import com.offline.calculator.calc.MemoryName
 import com.offline.calculator.calc.Notebook
 import com.offline.calculator.calc.NotebookCodec
@@ -48,6 +49,44 @@ class ModesTest {
         text.fold(Notebook()) { state, c -> with.type(state, c).state }
 
     private fun key(label: String) = (ScientificKeys.numbers + ScientificKeys.functions).flatten().single { it.label == label }
+
+    private fun enter(state: Notebook, text: String, with: NotebookLogic = logic): Notebook {
+        val typedLine = text.fold(state) { s, c -> with.type(s, c).state }
+        return with.evaluate(typedLine).state
+    }
+
+    @Test fun assignmentsStoreMemories() {
+        var state = enter(Notebook(), "A=2")
+        assertEquals(2.0, state.variables['A'] ?: 0.0, 0.0)
+        assertEquals("A = 2", state.lines.last { it.answer != null }.answer?.text())
+        state = enter(state, "A=A+1")
+        assertEquals(3.0, state.variables['A'] ?: 0.0, 0.0)
+        state = enter(state, "B=A×2")
+        assertEquals(6.0, state.variables['B'] ?: 0.0, 0.0)
+        state = enter(state, "M=1÷4")
+        assertEquals(0.25, state.variables['M'] ?: 0.0, 0.0)
+        // X stays a solve-for unknown: X²=4 is an equation, not an assignment
+        val solved = enter(Notebook(), "X=5")
+        assertEquals(5.0, solved.variables['X'] ?: 0.0, 1e-6)
+    }
+
+    @Test fun plusMinusGivesBothAnswers() {
+        assertEquals(listOf("3+2"), expandPlusMinus("3+2"))
+        assertEquals(listOf("3+2", "3−2"), expandPlusMinus("3±2"))
+        assertEquals(listOf("+5", "−5"), expandPlusMinus("±5"))
+        assertEquals(4, expandPlusMinus("1±2±3").size)
+        assertThrows(CalcException::class.java) { expandPlusMinus("1±1±1±1±1") }
+        val state = enter(Notebook(), "1±2")
+        val answer = state.lines.last { it.answer != null }.answer
+        assertEquals("3  or  -1", answer?.text())
+        assertEquals(3.0, answer?.value ?: 0.0, 0.0)
+        // the same answer twice is shown once
+        val single = enter(Notebook(), "4±0")
+        assertEquals("4", single.lines.last { it.answer != null }.answer?.text())
+        // the quadratic formula in one line: (-3 ± sqrt(9-8)) / 2 -> -1 or -2
+        val formula = enter(Notebook(), "(−3±√(9−8))÷2")
+        assertEquals(-1.0, formula.lines.last { it.answer != null }.answer?.value ?: 0.0, 1e-12)
+    }
 
     @Test fun movedKeys() {
         val labels = ScientificKeys.functions.flatten().map { it.label }

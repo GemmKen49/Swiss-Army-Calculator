@@ -83,6 +83,10 @@ fun CalculatorScreen(model: AppViewModel, settings: Settings, panelHeight: Dp) {
         IndexScreen(model)
         return
     }
+    if (model.mode == CalcMode.FUNCTIONS) {
+        FunctionsScreen(model)
+        return
+    }
     var reopen by remember { mutableIntStateOf(0) }
     val showKeys = !settings.systemKeyboard
     val session = model.calculator

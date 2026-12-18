@@ -9,7 +9,7 @@ import com.offline.calculator.engine.AngleMode
 import java.math.BigDecimal
 import java.math.MathContext
 
-enum class GraphType(val label: String) { CARTESIAN("Standard  y = f(x)"), POLAR("Radial  r = f(θ)") }
+enum class GraphType(val label: String) { CARTESIAN("Standard  y = f(x)"), POLAR("Radial  r = f(θ)"), ARROW("Arrow diagram") }
 
 /** One browser-style tab: its plot settings, functions and what is currently in view. */
 /** How y (or r) compares with the function; anything but EQUAL shades one side. */

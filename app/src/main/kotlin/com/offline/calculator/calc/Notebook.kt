@@ -100,6 +100,32 @@ sealed interface Prompt {
     data class Exponent(val value: Double, val current: Int) : Prompt
 }
 
+/**
+ * Every reading of an expression that holds ± signs: each ± becomes + or −, the + reading first.
+ * An expression without ± gives just itself.
+ */
+fun expandPlusMinus(code: String): List<String> {
+    val count = code.count { it == '±' }
+    if (count == 0) return listOf(code)
+    if (count > 3) throw CalcException("Use at most 3 ± signs")
+    return (0 until (1 shl count)).map { mask ->
+        var next = 0
+        buildString {
+            code.forEach { c ->
+                if (c == '±') {
+                    append(if ((mask shr next) and 1 == 0) '+' else '−')
+                    next++
+                } else {
+                    append(c)
+                }
+            }
+        }
+    }
+}
+
+/** A line such as A=2: one of the memories A–F, Y or M, then a value. (X is kept for solving.) */
+private val ASSIGNMENT = Regex("^([ABCDEFYM])=([^=]+)$")
+
 /** Rules for the names typed in the STO box. */
 object MemoryName {
     const val MAX = 3
@@ -305,11 +331,15 @@ class NotebookLogic(
         if (state.line.editor.isEmpty) return Outcome(state)
         return try {
             val code = Linearizer.code(state.line.editor.nodes)
+            ASSIGNMENT.matchEntire(code.trim())?.let { return assign(state, it.groupValues[1][0], it.groupValues[2]) }
             if ('=' in code) return solve(state)
             val context = context(state)
-            val expression = ExpressionParser.parse(code)
+            val readings = expandPlusMinus(code)
+            val expression = ExpressionParser.parse(readings[0])
             val value = finite(expression.eval(context))
+            val others = readings.drop(1).map { finite(ExpressionParser.parse(it).eval(context)) }
             val label = when {
+                others.isNotEmpty() -> null
                 context.outputs.isEmpty() -> null
                 code.startsWith("pol(") -> "r=${NumberFormat.format(context.outputs.getValue('X'), 10)}, " +
                     "θ=${NumberFormat.format(context.outputs.getValue('Y'), 10)}"
@@ -324,8 +354,32 @@ class NotebookLogic(
                     abs(value) < 1e6 -> Format.FRACTION
                 else -> Format.DECIMAL
             }
-            val answer = Answer(value, format, label = label)
+            // With ±, every different answer is listed: "3 or −1".
+            val all = (listOf(value) + others).fold(emptyList<Double>()) { kept, v ->
+                if (kept.any { abs(it - v) <= 1e-12 * maxOf(1.0, abs(v)) }) kept else kept + v
+            }
+            val shown = if (all.size > 1) all.joinToString("  or  ") { Answer(it, format).text() } else label
+            val answer = Answer(value, format, label = shown)
             val next = state.copy(ans = value, variables = state.variables + context.outputs)
+            Outcome(finish(next, answer, null), record(next, answer))
+        } catch (e: CalcException) {
+            Outcome(finish(state, null, e.message))
+        }
+    }
+
+    /** A=2 stores 2 in memory A; the right side may use the memories, so A=A+1 counts up. */
+    private fun assign(state: Notebook, name: Char, right: String): Outcome {
+        return try {
+            val context = context(state)
+            val value = finite(ExpressionParser.parse(right).eval(context))
+            val fraction = NumberFormat.fraction(value)
+            val format = if (usesFraction(state.line.editor.nodes) && fraction != null && fraction.denominator <= 10_000 && abs(value) < 1e6) {
+                Format.FRACTION
+            } else {
+                Format.DECIMAL
+            }
+            val answer = Answer(value, format, label = "$name = ${Answer(value, format).text()}")
+            val next = state.copy(ans = value, variables = state.variables + context.outputs + (name to value))
             Outcome(finish(next, answer, null), record(next, answer))
         } catch (e: CalcException) {
             Outcome(finish(state, null, e.message))
@@ -434,7 +488,7 @@ class NotebookLogic(
     private fun calc(state: Notebook): Outcome {
         if (state.line.editor.isEmpty) return Outcome(state)
         return try {
-            val used = ExpressionParser.parse(Linearizer.code(state.line.editor.nodes)).variables
+            val used = ExpressionParser.parse(expandPlusMinus(Linearizer.code(state.line.editor.nodes)).first()).variables
             if (used.isEmpty()) evaluate(state)
             else Outcome(state, prompt = Prompt.Values(used.sorted().associateWith { state.variables[it] ?: 0.0 }))
         } catch (e: CalcException) {

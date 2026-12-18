@@ -40,10 +40,17 @@ Theme, colour, button shape, spacing and text size can also be changed in the ap
 - ∫, d/dx and Σ use `X`. Set the angle unit to RAD for calculus with trigonometry.
 - SOLVE (SHIFT CALC) solves for `X`. CALC asks for each memory's value.
 - STO and RCL ask which memory to use.
-- Not included: vector and complex-number modes.
+- `A=2` on its own stores 2 in memory A (also B–F, Y, M; `X` is kept for SOLVE). The value can be an expression, e.g. `B=A+1`.
+- SHIFT Σ types `±`. An answer with ± shows both readings, e.g. `3  or  -1` for `1±2`. Up to three ± signs per line.
+- Not included: a complex-number mode.
 
 ## Graphs
-Each tab keeps its own name, type (standard or radial), ranges, grid steps and functions.
+Each tab keeps its own name, type (standard, radial or arrow diagram), ranges, grid steps and functions.
+An **arrow diagram** draws two ovals, the values going in on the left and the results on the right, with one arrow per
+y = f(x) function in its colour. Set the values under Display or in the box above the diagram: a list like `1, 2, 5`, a range
+like `-3..3`, or a range with a step like `0..2 step 0.5` (up to 40 values; numbers may be expressions such as 2π).
+Tap a value to follow its arrows; below the diagram each function is marked one-to-one or many-to-one, and a cross marks
+a value the function cannot take. Points, key points and tables belong to the other types, so they are hidden here.
 A new tab opens on these settings; change them later under **Display**.
 The axis scale is even (1 : 1) by default; it can be a custom x : y ratio or stretched.
 The angle button on the plot switches that tab between DEG, RAD and GRA.
@@ -105,6 +112,12 @@ The angle button on the plot switches that tab between DEG, RAD and GRA.
   **Laws** (tries the 8 logarithm laws or 6 exponent laws at numbers you choose and marks each ✓, ✗ or — when undefined),
   **Solve** (A·B^(Cx+D) = K or log_B(Cx+D) = K, with the working) and **Growth** (P = P₀·e^(kt): leave one of P₀, P, k, t
   empty and it is worked out, with the doubling time or half-life).
+- **Functions** (Home card): one screen of working for functions typed as text, e.g. `f(x) = 2x² - 3x + 1` and `g(x) = x + 4`
+  (g may use f). Pages: **Evaluate** (f(2), f(g(1)) …), **Solve** (an equation such as `f(x) = 11`, isolating x, factoring
+  or using the quadratic formula, with each answer checked back in the equation), **Composite** (f∘g and g∘f expanded, with
+  a numeric check), **Inverse** (swap and rearrange, with a warning where the inverse needs a restricted domain) and
+  **Quadratic** (the formula step by step: discriminant, both roots, vertex, axis, intercepts, completed square and factors).
+  Angles are in radians. Powers use `^` or superscripts; `√`, `sin`, `ln` and the like work as on the calculator.
 - **Venn diagram**: browser-style tabs like the graph's (+ for a new one, ✕ to close; the tabs and everything typed in
   them are remembered). A new tab opens on a setup screen for its name, the number of sets (2 to 4) and each set's name;
   **Setup** on the page changes them later. Three pills switch the page (the choice is remembered per tab): **Diagram**

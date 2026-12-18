@@ -80,6 +80,7 @@ import com.offline.calculator.graph.GraphMath
 import com.offline.calculator.graph.GraphPoint
 import com.offline.calculator.graph.GraphSlider
 import com.offline.calculator.graph.GraphTab
+import com.offline.calculator.graph.ArrowDiagram
 import com.offline.calculator.graph.GraphType
 import com.offline.calculator.graph.ImplicitGrid
 import com.offline.calculator.graph.ImplicitTrace
@@ -237,8 +238,12 @@ fun GraphScreen(model: AppViewModel, settings: Settings, panelHeight: Dp) {
     val tab = book.tab
     // The panel you were on is kept for each tab, also after the app is closed.
     val modeKey = "graph.mode.${tab.id}"
-    val mode = GraphMode.entries.firstOrNull { it.name == model.statPref(modeKey) }
-        ?: if (tab.functions.lines.all { it.editor.isEmpty }) GraphMode.EDIT else GraphMode.PLOT
+    // An arrow diagram has no points, key points or table, so those panels are left out.
+    val arrow = tab.type == GraphType.ARROW
+    val modes = if (arrow) listOf(GraphMode.PLOT, GraphMode.EDIT, GraphMode.SETUP) else GraphMode.entries
+    val mode = (GraphMode.entries.firstOrNull { it.name == model.statPref(modeKey) }
+        ?: if (tab.functions.lines.all { it.editor.isEmpty }) GraphMode.EDIT else GraphMode.PLOT)
+        .let { if (it in modes) it else GraphMode.PLOT }
     fun showMode(next: GraphMode) = model.setStatPref(modeKey, next.name)
     val memories = model.notebook.variables
     val lines = tab.functions.lines
@@ -266,21 +271,22 @@ fun GraphScreen(model: AppViewModel, settings: Settings, panelHeight: Dp) {
     Column(Modifier.fillMaxSize()) {
         TabStrip(model)
         if (!tab.configured) {
-            SetupPage(tab, "Create plot") { next ->
+            SetupPage(model, tab, "Create plot") { next ->
                 model.updateTab(tab.id) { next }
                 showMode(GraphMode.EDIT)
             }
         } else {
-            ChoiceRow(GraphMode.entries, mode, { it.label }, { showMode(it) }, Modifier.fillMaxWidth().padding(horizontal = 8.dp))
+            ChoiceRow(modes, mode, { it.label }, { showMode(it) }, Modifier.fillMaxWidth().padding(horizontal = 8.dp))
             val body = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp)
             when (mode) {
-                GraphMode.PLOT -> PlotView(model, settings, tab, plots, curves, body)
+                GraphMode.PLOT ->
+                    if (arrow) ArrowView(model, tab, plots, body) else PlotView(model, settings, tab, plots, curves, body)
                 GraphMode.EDIT -> FunctionEditor(model, settings, tab, memories, named, panelHeight, body)
                 GraphMode.SHAPES -> ShapesPage(model, tab, plots, body)
                 GraphMode.KEYS -> KeyPointsPage(tab, plots, body)
                 GraphMode.TABLE -> TablePage(model, tab, plots, body)
                 GraphMode.SETUP -> Box(body) {
-                    SetupPage(tab, "Apply") { next ->
+                    SetupPage(model, tab, "Apply") { next ->
                         model.updateTab(tab.id) { next }
                         showMode(GraphMode.PLOT)
                     }
@@ -338,7 +344,7 @@ private fun TabStrip(model: AppViewModel) {
 
 /** Name, type, axis ranges and grid spacing. */
 @Composable
-private fun SetupPage(tab: GraphTab, button: String, onDone: (GraphTab) -> Unit) {
+private fun SetupPage(model: AppViewModel, tab: GraphTab, button: String, onDone: (GraphTab) -> Unit) {
     fun text(value: Double?) = value?.let { NumberFormat.format(it, 12) }.orEmpty()
     var name by rememberSaveable(tab.id) { mutableStateOf(tab.name) }
     var type by rememberSaveable(tab.id) { mutableStateOf(tab.type) }
@@ -368,7 +374,11 @@ private fun SetupPage(tab: GraphTab, button: String, onDone: (GraphTab) -> Unit)
     fun badStep(value: String) = value.isNotBlank() && step(value) == null
 
     val polar = type == GraphType.POLAR
-    val bounds: Viewport? = if (polar) {
+    val arrow = type == GraphType.ARROW
+    var domain by rememberSaveable(tab.id) { mutableStateOf(model.statPref(arrowDomainKey(tab.id), ArrowDiagram.DEFAULT)) }
+    val domainOk = !arrow || runCatching { ArrowDiagram.parseDomain(domain) }.isSuccess
+    // An arrow diagram has no axes, so the plot keeps the ranges it already had.
+    val bounds: Viewport? = if (arrow) tab.bounds else if (polar) {
         number(radius)?.takeIf { it > 0 }?.let { Viewport(-it, it, -it, it) }
     } else {
         val a = number(xMin)
@@ -413,7 +423,13 @@ private fun SetupPage(tab: GraphTab, button: String, onDone: (GraphTab) -> Unit)
         )
         ChoiceRow(GraphType.entries, type, { it.label }, { type = it })
         val half = Arrangement.spacedBy(8.dp)
-        if (polar) {
+        if (arrow) {
+            Field("Values to put in", domain, !domainOk, Modifier.fillMaxWidth()) { domain = it.take(200) }
+            Text(
+                "A list like 1, 2, 5 or a range like -3..3 step 0.5. Each function draws one arrow from every value to its result.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else if (polar) {
             Row(horizontalArrangement = half) {
                 Field("Radius shown", radius, !usable, Modifier.weight(1f)) { radius = it }
                 Field("Ring step (auto)", xStep, badStep(xStep), Modifier.weight(1f)) { xStep = it }
@@ -436,21 +452,24 @@ private fun SetupPage(tab: GraphTab, button: String, onDone: (GraphTab) -> Unit)
                 Field("y grid step (auto)", yStep, badStep(yStep), Modifier.weight(1f)) { yStep = it }
             }
         }
-        Field(
-            if (polar) "Tap step for θ (blank = free)" else "Tap step for x (blank = free)",
-            tapStep, badStep(tapStep), Modifier.fillMaxWidth(),
-        ) { tapStep = it }
-        Text("Axis scale (x : y)", style = MaterialTheme.typography.titleMedium)
-        ChoiceRow(AxisScale.entries, scale, { it.label }, { scale = it })
-        if (scale == AxisScale.CUSTOM) {
-            Row(horizontalArrangement = half) {
-                Field("x length", ratioX, custom == null, Modifier.weight(1f)) { ratioX = it }
-                Field("y length", ratioY, custom == null, Modifier.weight(1f)) { ratioY = it }
+        if (!arrow) {
+            Field(
+                if (polar) "Tap step for θ (blank = free)" else "Tap step for x (blank = free)",
+                tapStep, badStep(tapStep), Modifier.fillMaxWidth(),
+            ) { tapStep = it }
+            Text("Axis scale (x : y)", style = MaterialTheme.typography.titleMedium)
+            ChoiceRow(AxisScale.entries, scale, { it.label }, { scale = it })
+            if (scale == AxisScale.CUSTOM) {
+                Row(horizontalArrangement = half) {
+                    Field("x length", ratioX, custom == null, Modifier.weight(1f)) { ratioX = it }
+                    Field("y length", ratioY, custom == null, Modifier.weight(1f)) { ratioY = it }
+                }
             }
         }
         Button(
-            enabled = usable && angles && steps && name.isNotBlank() && (scale != AxisScale.CUSTOM || custom != null),
+            enabled = usable && angles && steps && domainOk && name.isNotBlank() && (scale != AxisScale.CUSTOM || custom != null),
             onClick = {
+                if (arrow) model.setStatPref(arrowDomainKey(tab.id), domain.trim())
                 bounds?.let { range ->
                     onDone(
                         tab.copy(

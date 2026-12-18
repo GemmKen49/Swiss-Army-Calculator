@@ -9,7 +9,7 @@ enum class MenuKind { CONSTANTS, CONVERSIONS, ANGLES, CLEAR, MODE, RELATIONS }
 enum class CalcMode(val label: String) {
     DEFAULT("Calculator"), EQUATION("Equation solver"), MATRIX("Matrices"), STATISTICS("Statistics"), VENN("Venn diagram"), TRIG("Trigonometry"),
     SEQUENCE("Sequences and series"), LOGEXP("Logs and exponents"),
-    VECTORS("Vectors"), INDEX("Price index numbers"),
+    VECTORS("Vectors"), INDEX("Price index numbers"), FUNCTIONS("Functions"),
 }
 
 /** Everything a key can do. */
@@ -94,7 +94,7 @@ object ScientificKeys {
             SciKey("ln", type("ln("), "eˣ", Cmd.EPower),
         ),
         listOf(
-            SciKey("Σ", Cmd.Template(BoxKind.SUM)),
+            SciKey("Σ", Cmd.Template(BoxKind.SUM), "±", type("±")),
             SciKey("°′″", Cmd.Dms),
             SciKey("hyp", Cmd.Hyp, "Abs", Cmd.Template(BoxKind.ABS)),
             SciKey("sin", Cmd.Trig("sin", false), "sin⁻¹", Cmd.Trig("sin", true)),
