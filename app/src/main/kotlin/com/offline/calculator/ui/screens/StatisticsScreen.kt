@@ -1,5 +1,7 @@
 package com.offline.calculator.ui.screens
 
+import com.offline.calculator.ui.common.TabbedTool
+import com.offline.calculator.ui.common.ToolTabs
 import android.widget.Toast
 import androidx.compose.foundation.Canvas
 import com.offline.calculator.ui.common.UnfocusWhen
@@ -94,9 +96,18 @@ private const val PLOT_LIMIT = 100
 
 private fun figure(value: Double) = NumberFormat.format(value, 8)
 
-/** One list of numbers with its figures and charts, and probability distributions. */
+/** Statistics in browser-style tabs, each with its own list, charts and probability boxes. */
 @Composable
 fun StatisticsScreen(model: AppViewModel, settings: Settings, panelHeight: Dp) {
+    val tabs = remember(model) {
+        ToolTabs(model, "stat", "Statistics", listOf("stats.", "prob.", "chart.", "hist.", "box.", "scatter."), withStatistics = true)
+    }
+    TabbedTool(tabs, "statistics tab") { StatisticsBody(model, settings, panelHeight) }
+}
+
+/** One list of numbers with its figures and charts, and probability distributions. */
+@Composable
+private fun StatisticsBody(model: AppViewModel, settings: Settings, panelHeight: Dp) {
     val page = StatisticsPage.entries.firstOrNull { it.name == model.statPref("stats.page") } ?: StatisticsPage.DATA
     // The choice and the numbers typed in each distribution are kept between visits and sessions.
     val distribution = Distribution.entries.firstOrNull { it.name == model.statPref("prob.dist") } ?: Distribution.NORMAL

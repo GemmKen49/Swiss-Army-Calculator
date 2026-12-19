@@ -1,8 +1,15 @@
 package com.offline.calculator.solver
 
+import com.offline.calculator.calc.MemoryName
 import com.offline.calculator.engine.CalcException
+import com.offline.calculator.engine.EvalContext
 import com.offline.calculator.engine.ExpressionParser
 import com.offline.calculator.engine.NumberFormat
+import com.offline.calculator.functions.ExprParser
+import com.offline.calculator.functions.LetterAssignment
+import com.offline.calculator.functions.SymbolicWork
+import com.offline.calculator.functions.bindLetters
+import com.offline.calculator.functions.freeLetters
 
 enum class SolverKind(val label: String) {
     POLYNOMIAL("Polynomial"), SIMULTANEOUS("Simultaneous"), EQUATION("Any equation")
@@ -50,12 +57,35 @@ data class SolverForm(
         return SolverForm(kind, degree, unknowns, List(count) { List(widthOf(kind, degree, unknowns)) { "" } }, true)
     }
 
-    private fun number(row: Int, column: Int): Double {
+    /** A box holds a number or a calculation; letters use the stored values, and a=2 counts as its value 2. */
+    private fun number(row: Int, column: Int, memory: Memory = Memory()): Double {
         val text = text(row, column)
-        return if (text.isBlank()) 0.0 else ExpressionParser.evaluate(text)
+        if (text.isBlank()) return 0.0
+        val body = LetterAssignment.read(text)?.second ?: text
+        return ExpressionParser.parse(body, MemoryName.BY_NAME).eval(EvalContext(variables = memory.variables, named = memory.named))
     }
 
-    val valid get() = rows.indices.all { r -> (0 until width).all { c -> runCatching { number(r, c) }.isSuccess } }
+    /** What is stored in the calculator's memories, so letters in the boxes have values. */
+    class Memory(val variables: Map<Char, Double> = emptyMap(), val named: Map<String, Double> = emptyMap()) {
+        val byName: Map<String, Double> get() = named + variables.mapKeys { it.key.toString() }
+    }
+
+    /** The letter and value of each box that holds something like a=2. */
+    fun assignments(): List<Pair<Char, String>> = rows.flatten().mapNotNull { LetterAssignment.read(it) }
+
+    fun valid(memory: Memory = Memory()) = rows.indices.all { r -> (0 until width).all { c -> runCatching { number(r, c, memory) }.isSuccess } }
+
+    val valid get() = valid()
+
+    /** The coefficients of polynomial row [r] as expressions, or null if some box cannot be read. */
+    private fun expressions(r: Int, memory: Memory): List<com.offline.calculator.functions.Expr>? = try {
+        List(width) { c ->
+            val text = text(r, c)
+            if (text.isBlank()) com.offline.calculator.functions.Expr.Num(0.0) else bindLetters(ExprParser.parse(LetterAssignment.read(text)?.second ?: text), memory.byName)
+        }
+    } catch (_: CalcException) {
+        null
+    }
 
     /** The equations in words, for history. */
     fun summary(): String {
@@ -65,27 +95,35 @@ data class SolverForm(
     }
 
     /** One line per solution, or the reason there is none. */
-    fun solve(): List<String> = try {
+    fun solve(memory: Memory = Memory()): List<String> = try {
         if (kind == SolverKind.POLYNOMIAL) {
             rows.indices.flatMap { r ->
                 val header = if (rows.size > 1) listOf("Equation ${r + 1}") else emptyList()
                 header + try {
-                    Polynomial.roots(List(width) { number(r, it) }).mapIndexed { i, root ->
+                    Polynomial.roots(List(width) { number(r, it, memory) }).mapIndexed { i, root ->
                         val fraction = if (root.im == 0.0) NumberFormat.fraction(root.re) else null
                         val exact = fraction?.takeIf { it.denominator <= 10_000 }
                             ?.let { "  (${if (it.negative) "-" else ""}${it.numerator}/${it.denominator})" }.orEmpty()
                         "x${i + 1} = ${root.text()}$exact"
                     }
                 } catch (e: CalcException) {
-                    // One bad equation should not hide the others.
-                    if (rows.size > 1) listOf(e.message ?: "Cannot solve") else throw e
+                    // A letter with no value stays a letter, as far as a formula can carry it.
+                    val kept = expressions(r, memory)?.takeIf { list -> list.any { freeLetters(it).isNotEmpty() } }
+                    when {
+                        kept != null -> SymbolicWork.polynomialRoots(kept)
+                        // One bad equation should not hide the others.
+                        rows.size > 1 -> listOf(e.message ?: "Cannot solve")
+                        else -> throw e
+                    }
                 }
             }
         } else {
-            Equations.describe(List(rows.size) { r -> List(width) { number(r, it) } }, unknowns, UNKNOWNS)
+            Equations.describe(List(rows.size) { r -> List(width) { number(r, it, memory) } }, unknowns, UNKNOWNS)
         }
     } catch (e: CalcException) {
-        listOf(e.message ?: "Cannot solve")
+        val message = e.message ?: "Cannot solve"
+        val letter = message.removePrefix("Nothing is stored as ").takeIf { message.startsWith("Nothing is stored as ") }
+        listOf(if (letter != null) "$letter has no value. Type $letter=2 in a box to give it one." else message)
     }
 
     companion object {

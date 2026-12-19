@@ -11,6 +11,11 @@ class UndoStack<T>(private val limit: Int = 100) {
     val canUndo get() = past.isNotEmpty()
     val canRedo get() = future.isNotEmpty()
 
+    fun clear() {
+        past.clear()
+        future.clear()
+    }
+
     /** Call with the state from before a change. */
     fun remember(previous: T) {
         past.addLast(previous)

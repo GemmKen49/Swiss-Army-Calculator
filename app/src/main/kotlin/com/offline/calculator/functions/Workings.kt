@@ -34,6 +34,12 @@ object FunctionWork {
             current = next
             steps += Step("= ${show(current)}")
         }
+        val letters = freeLetters(current)
+        if (letters.isNotEmpty()) {
+            val tidied = tidy(current)
+            if (show(tidied) != show(current)) steps += Step("= ${show(tidied)}", "collect like terms")
+            return Working("Evaluate $label", steps, "$label = ${show(tidied)}", listOfNotNull(unknownNote(letters)))
+        }
         val value = eval(current)
         if (current !is Expr.Num) steps += Step("= ${numText(value)}")
         return Working("Evaluate $label", steps, "$label = ${numText(value)}")
@@ -48,11 +54,12 @@ object FunctionWork {
         steps += Step("$title = ${show(replaced)}", "replace every x in $outerName with $innerName(x)")
         var result = replaced
         val poly = toPoly(replaced)
-        val tidy = if (poly != null) poly.toExpr() else simplify(replaced)
-        if (show(tidy) != show(replaced)) {
-            steps += Step("= ${show(tidy)}", if (poly != null) "expand the brackets and collect like terms" else "simplify")
-            result = tidy
+        val tidied = if (poly != null) poly.toExpr() else tidy(replaced)
+        if (show(tidied) != show(replaced)) {
+            steps += Step("= ${show(tidied)}", if (poly != null || MPoly.of(replaced) != null) "expand the brackets and collect like terms" else "simplify")
+            result = tidied
         }
+        val composeLetters = freeLetters(result)
         val sample = listOf(2.0, 3.0, 0.5, 1.0, 4.0, -1.0).firstOrNull { x ->
             try {
                 eval(result, mapOf("x" to x))
@@ -72,18 +79,18 @@ object FunctionWork {
                     if (agrees) "  ✓ the formula gives ${numText(formula)} too" else "  ✗ the formula gives ${numText(formula)}",
             )
         }
-        return Working("Composite function $title", steps, "$title = ${show(result)}")
+        return Working("Composite function $title", steps, "$title = ${show(result)}", listOfNotNull(unknownNote(composeLetters)))
     }
 
     // ------------------------------------------------------------ one step of isolating x
 
-    private class Move(val left: Expr, val right: Expr, val note: String)
+    internal class Move(val left: Expr, val right: Expr, val note: String)
 
     /**
      * One step of getting x alone from "left = right", where x is in [right]. With [plusMinus] an even
      * power gives ±; without it the positive root is taken and a warning is added.
      */
-    private fun peelOnce(left: Expr, right: Expr, plusMinus: Boolean, warnings: MutableList<String>): Move = when (right) {
+    internal fun peelOnce(left: Expr, right: Expr, plusMinus: Boolean, warnings: MutableList<String>): Move = when (right) {
         is Expr.Add ->
             if (has(right.a, "x")) Move(Expr.Sub(left, right.b), right.a, "subtract ${show(right.b)} from both sides")
             else Move(Expr.Sub(left, right.a), right.b, "subtract ${show(right.a)} from both sides")
@@ -168,6 +175,7 @@ object FunctionWork {
         val warnings = mutableListOf<String>()
         val times = count(f, "x")
         if (times == 0) throw CalcException("$name does not depend on x, so it has no inverse")
+        if (has(f, "y")) throw CalcException("The working uses y for the output, so $name cannot also hold the letter y. Use another letter.")
         steps += Step("y = ${show(f)}", "write y for $name(x)")
         val isolated: Expr
         if (times == 1) {
@@ -187,7 +195,8 @@ object FunctionWork {
         }
         val result = subst(isolated, "y", X)
         steps += Step("$inverseName(x) = ${show(result)}", "swap x and y: the inverse is this formula with x in place of y")
-        val sample = listOf(2.0, 3.0, 0.5, 1.0, 4.0, 5.0).firstOrNull { x ->
+        val inverseLetters = freeLetters(result)
+        val sample = if (inverseLetters.isNotEmpty()) null else listOf(2.0, 3.0, 0.5, 1.0, 4.0, 5.0).firstOrNull { x ->
             try {
                 abs(eval(result, mapOf("x" to eval(f, mapOf("x" to x)))) - x) < 1e-8 * max(1.0, abs(x))
             } catch (_: CalcException) {
@@ -197,6 +206,8 @@ object FunctionWork {
         if (sample != null) {
             val out = eval(f, mapOf("x" to sample))
             steps += Step("Check: $name(${numText(sample)}) = ${numText(out)}, and $inverseName(${numText(out)}) = ${numText(sample)}  ✓")
+        } else if (inverseLetters.isNotEmpty()) {
+            unknownNote(inverseLetters)?.let { warnings += it }
         } else {
             warnings += "The check $inverseName($name(x)) = x did not work for the usual test values, so it may only hold on part of the domain."
         }
@@ -270,6 +281,7 @@ object FunctionWork {
 
     /** Solves left = right for x, showing each step. */
     fun solve(left: Expr, right: Expr): Working {
+        if (freeLetters(left).isNotEmpty() || freeLetters(right).isNotEmpty()) return SymbolicWork.solve(left, right)
         val steps = mutableListOf(Step("${show(left)} = ${show(right)}", "the equation"))
         val warnings = mutableListOf<String>()
         val total = count(left, "x") + count(right, "x")

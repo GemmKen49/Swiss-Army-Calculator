@@ -73,13 +73,20 @@ object ExprParser {
     fun parse(text: String, defs: Map<String, Expr> = emptyMap()): Expr {
         if (text.isBlank()) throw CalcException("Enter a function")
         if (text.length > 300) throw CalcException("That is too long")
-        val parser = Parser(tokenize(text), defs)
+        val parser = Parser(tokenize(text, defs.keys.sortedByDescending { it.length }), defs)
         val result = parser.expression()
         if (parser.peek() != null) throw CalcException("Unexpected ${parser.describe(parser.peek())}")
         return result
     }
 
-    private fun tokenize(src: String): List<T> {
+    /** True when the next thing after [from], ignoring spaces, is an opening bracket. */
+    private fun callFollows(src: String, from: Int): Boolean {
+        var j = from
+        while (j < src.length && src[j].isWhitespace()) j++
+        return j < src.length && src[j] == '('
+    }
+
+    private fun tokenize(src: String, labels: List<String>): List<T> {
         val out = mutableListOf<T>()
         var i = 0
         while (i < src.length) {
@@ -96,9 +103,11 @@ object ExprParser {
                 c == '√' -> { out += T.Fun("sqrt"); i++ }
                 c == '∛' -> { out += T.Fun("cbrt"); i++ }
                 c.isLetter() -> {
+                    val label = labels.firstOrNull { src.startsWith(it, i) && callFollows(src, i + it.length) }
                     val word = (functionNames + "pi").firstOrNull { src.startsWith(it, i, ignoreCase = true) }
                     when {
-                        word == null -> { out += T.Id(c.lowercaseChar().toString()); i++ }
+                        label != null -> { out += T.Id(label); i += label.length }
+                        word == null -> { out += T.Id(if (c == 'X') "x" else c.toString()); i++ }
                         word == "pi" -> { out += T.Id("π"); i += 2 }
                         else -> { out += T.Fun(word.lowercase()); i += word.length }
                     }

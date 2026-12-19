@@ -1,5 +1,10 @@
 package com.offline.calculator.calc
 
+import com.offline.calculator.functions.Expr
+import com.offline.calculator.functions.ExprParser
+import com.offline.calculator.functions.FunctionWork
+import com.offline.calculator.functions.bindLetters
+import com.offline.calculator.functions.freeLetters as exprLetters
 import com.offline.calculator.engine.AngleMode
 import com.offline.calculator.engine.Budget
 import com.offline.calculator.engine.CalcException
@@ -456,14 +461,17 @@ class NotebookLogic(
             node.slots.any { usesFraction(it) })
     }
 
+    /** Letters with stored values in an equation; x stays the unknown. */
+    private val SOLVE_LETTERS = MemoryName.BY_NAME - 'x'
+
     /** Solves for X. Without "=" the expression is set equal to zero. */
     private fun solve(state: Notebook): Outcome {
         if (state.line.editor.isEmpty) return Outcome(state)
         return try {
             val sides = Linearizer.code(state.line.editor.nodes).split('=')
             if (sides.size > 2) throw CalcException("Use only one =")
-            val left = ExpressionParser.parse(sides[0])
-            val right = sides.getOrNull(1)?.let { ExpressionParser.parse(it) }
+            val left = ExpressionParser.parse(sides[0], SOLVE_LETTERS)
+            val right = sides.getOrNull(1)?.let { ExpressionParser.parse(it, SOLVE_LETTERS) }
             val budget = Budget(5_000_000)
             val base = context(state, budget)
             val value = Numerics.solve(state.variables['X'] ?: 0.0) { x ->
@@ -487,10 +495,14 @@ class NotebookLogic(
         if (state.line.editor.isEmpty) return Outcome(state)
         return try {
             val code = Linearizer.code(state.line.editor.nodes)
+            // a=2 gives a its value here too, but x=5 is still an equation to solve.
+            ASSIGNMENT.matchEntire(code.trim())?.takeIf { it.groupValues[1][0] !in "xX" }
+                ?.let { return assign(state, it.groupValues[1][0], it.groupValues[2]) }
+            symbolicSolve(state, code)?.let { return it }
             if ('=' !in code) {
                 // Something like 2+3 is just a calculation; it only needs solving when it holds x.
                 try {
-                    ExpressionParser.parse(code).eval(context(state))
+                    ExpressionParser.parse(code, SOLVE_LETTERS).eval(context(state))
                     return evaluate(state)
                 } catch (e: CalcException) {
                     if (e.message?.startsWith("x is for") != true) return evaluate(state)
@@ -498,8 +510,8 @@ class NotebookLogic(
             }
             val sides = code.split('=')
             if (sides.size > 2) throw CalcException("Use only one =")
-            val left = ExpressionParser.parse(sides[0])
-            val right = sides.getOrNull(1)?.let { ExpressionParser.parse(it) }
+            val left = ExpressionParser.parse(sides[0], SOLVE_LETTERS)
+            val right = sides.getOrNull(1)?.let { ExpressionParser.parse(it, SOLVE_LETTERS) }
             val base = context(state, Budget(20_000_000))
             var failure: CalcException? = null
             val f = { x: Double ->
@@ -528,6 +540,33 @@ class NotebookLogic(
             val answer = Answer(closest, label = label)
             val next = state.copy(ans = closest, variables = state.variables + ('X' to closest))
             Outcome(finish(next, answer, null), record(next, answer))
+        } catch (e: CalcException) {
+            Outcome(finish(state, null, e.message))
+        }
+    }
+
+    /**
+     * An equation with a letter that has no value, such as a·x + 1 = 7, answered with the letter kept (x = 6 / a).
+     * Null when every letter has a value or the line is not one this can read, so the numeric solver takes over.
+     */
+    private fun symbolicSolve(state: Notebook, code: String): Outcome? {
+        if ('E' in code) return null
+        val sides = code.split('=')
+        if (sides.size > 2) return null
+        val stored = state.named + state.variables.filterKeys { it != 'X' }.mapKeys { it.key.toString() }
+        val left: Expr
+        val right: Expr
+        try {
+            left = bindLetters(ExprParser.parse(sides[0]), stored)
+            right = bindLetters(sides.getOrNull(1)?.let { ExprParser.parse(it) } ?: Expr.Num(0.0), stored)
+        } catch (_: CalcException) {
+            return null
+        }
+        if (exprLetters(left).isEmpty() && exprLetters(right).isEmpty()) return null
+        return try {
+            val working = FunctionWork.solve(left, right)
+            val answer = Answer(Double.NaN, label = working.answer ?: "No solution")
+            Outcome(finish(state, answer, null), record(state, answer))
         } catch (e: CalcException) {
             Outcome(finish(state, null, e.message))
         }

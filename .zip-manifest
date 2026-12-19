@@ -18,7 +18,10 @@ app/src/main/kotlin/com/offline/calculator/engine/Expression.kt
 app/src/main/kotlin/com/offline/calculator/engine/InputEditor.kt
 app/src/main/kotlin/com/offline/calculator/engine/NumberFormat.kt
 app/src/main/kotlin/com/offline/calculator/engine/Numerics.kt
+app/src/main/kotlin/com/offline/calculator/functions/Assignment.kt
 app/src/main/kotlin/com/offline/calculator/functions/Expr.kt
+app/src/main/kotlin/com/offline/calculator/functions/Letters.kt
+app/src/main/kotlin/com/offline/calculator/functions/SymbolicWork.kt
 app/src/main/kotlin/com/offline/calculator/functions/Workings.kt
 app/src/main/kotlin/com/offline/calculator/graph/ArrowDiagram.kt
 app/src/main/kotlin/com/offline/calculator/graph/FunctionLine.kt
@@ -39,6 +42,7 @@ app/src/main/kotlin/com/offline/calculator/sequences/Sequences.kt
 app/src/main/kotlin/com/offline/calculator/solver/SolverForm.kt
 app/src/main/kotlin/com/offline/calculator/solver/Solvers.kt
 app/src/main/kotlin/com/offline/calculator/stats/Statistics.kt
+app/src/main/kotlin/com/offline/calculator/tabs/TabSwap.kt
 app/src/main/kotlin/com/offline/calculator/trig/Trig.kt
 app/src/main/kotlin/com/offline/calculator/ui/CalculatorApp.kt
 app/src/main/kotlin/com/offline/calculator/ui/common/BrowserTabs.kt
@@ -55,6 +59,7 @@ app/src/main/kotlin/com/offline/calculator/ui/common/QuestionDialog.kt
 app/src/main/kotlin/com/offline/calculator/ui/common/ScientificKeypad.kt
 app/src/main/kotlin/com/offline/calculator/ui/common/Sections.kt
 app/src/main/kotlin/com/offline/calculator/ui/common/Sideways.kt
+app/src/main/kotlin/com/offline/calculator/ui/common/ToolTabs.kt
 app/src/main/kotlin/com/offline/calculator/ui/screens/ArrowView.kt
 app/src/main/kotlin/com/offline/calculator/ui/screens/CalculatorScreen.kt
 app/src/main/kotlin/com/offline/calculator/ui/screens/ConverterScreen.kt
@@ -77,10 +82,12 @@ app/src/main/kotlin/com/offline/calculator/ui/screens/StatisticsScreen.kt
 app/src/main/kotlin/com/offline/calculator/ui/screens/TableRows.kt
 app/src/main/kotlin/com/offline/calculator/ui/screens/ToolFields.kt
 app/src/main/kotlin/com/offline/calculator/ui/screens/TrigScreen.kt
+app/src/main/kotlin/com/offline/calculator/ui/screens/VectorPlotView.kt
 app/src/main/kotlin/com/offline/calculator/ui/screens/VectorsScreen.kt
 app/src/main/kotlin/com/offline/calculator/ui/screens/VennScreen.kt
 app/src/main/kotlin/com/offline/calculator/ui/theme/Style.kt
 app/src/main/kotlin/com/offline/calculator/ui/theme/Theme.kt
+app/src/main/kotlin/com/offline/calculator/vectors/VectorPlot.kt
 app/src/main/kotlin/com/offline/calculator/vectors/Vectors.kt
 app/src/main/kotlin/com/offline/calculator/venn/Venn.kt
 app/src/main/res/drawable/ic_angle.xml
@@ -118,6 +125,7 @@ app/src/test/kotlin/com/offline/calculator/GraphLineTest.kt
 app/src/test/kotlin/com/offline/calculator/GuideTest.kt
 app/src/test/kotlin/com/offline/calculator/ImplicitTest.kt
 app/src/test/kotlin/com/offline/calculator/IndexNumbersTest.kt
+app/src/test/kotlin/com/offline/calculator/LettersTest.kt
 app/src/test/kotlin/com/offline/calculator/LogExpTest.kt
 app/src/test/kotlin/com/offline/calculator/MatrixTest.kt
 app/src/test/kotlin/com/offline/calculator/ModesTest.kt

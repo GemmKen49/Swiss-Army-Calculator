@@ -116,6 +116,12 @@ object Guide {
                     "Simultaneous: with more equations than unknowns you get the closest fit if nothing fits exactly. With fewer, the answers are written in terms of the free unknowns.",
                     "Any equation: type something like cos(x)=x and it solves for x. It also does plain calculations.",
                 ),
+                s(
+                    "Letters",
+                    "A letter with a stored value counts as that number: after a=2 in the calculator, a×x+1=7 gives x = 3.",
+                    "Type a=2 in a box or on an equation line to store it. x=5 is still an equation to solve.",
+                    "A letter with no value stays in the answer: a×x+1=7 gives x = 6 / a. This works for one equation and for polynomials up to x²; simultaneous equations and higher degrees ask you to give the letter a value.",
+                ),
             ),
         ),
         GuideEntry(
@@ -124,7 +130,10 @@ object Guide {
             listOf(
                 s(
                     "Defining",
-                    "Type f(x) and optionally g(x) at the top, for example f(x) = 2x² − 3x + 1 and g(x) = x + 4. g may use f.",
+                    "Type each function in its own box, for example f(x) = 2x² − 3x + 1 and g(x) = x + 4. A function may call the ones above it, such as f(g(x)) or h(3).",
+                    "+ Function adds another and asks for its name: a letter and up to two digits, such as h, p or f2. The ✕ in a box removes it.",
+                    "Letters other than x: if a letter has a stored value it is used. A letter with no value stays in the answer (f(2) for a·x gives 2a). Typing a=2 in a box, or in the Solve equation, stores it.",
+                    "Tabs along the top keep separate sets of functions. A new tab asks for a name first; tap the open tab again to rename it.",
                     "Powers use ^ or superscripts. √, sin, ln and the like work as on the calculator, with angles in radians.",
                 ),
                 s(
@@ -154,6 +163,7 @@ object Guide {
                     "SHIFT = on the graph keypad offers <, >, ≤ and ≥.",
                     "+ Slider adds a letter you can drag between a minimum and maximum, for curves like y = a·x².",
                     "A letter you gave a value in the calculator (a=2) also works in a function, except x, y and r, which a graph uses itself.",
+                    "A row such as a=2 on its own gives that letter its value instead of drawing anything; the row says it is stored. A letter with no value shows an error until you give it one or add a slider.",
                 ),
                 s(
                     "On the plot",
@@ -270,6 +280,7 @@ object Guide {
                     "Data page",
                     "Type numbers in the box, separated by commas (4, 7, 9), and tap Add. The results for the whole list appear below: mean, median, spread and quartiles.",
                     "Tap a value in the table to remove it. Clear list empties it.",
+                    "Tabs along the top each keep their own list, charts and probability boxes. + opens a new tab on a setup screen; tap the open tab again to rename it.",
                     "Plot on graph adds the list to the current graph as points (position, value), the first 100.",
                 ),
                 s(
@@ -317,7 +328,8 @@ object Guide {
             listOf(
                 s(
                     "Setup",
-                    "The drop-down at the top right sets the number of components (2 to 10), for Operations, Points and Lines.",
+                    "Tabs along the top each keep their own vectors. + opens a new tab on a setup screen where you name it and choose the number of components; tap the open tab again to change the name.",
+                    "The drop-down at the top right sets the number of components (2 to 10), for Operations, Points, Lines and Plot.",
                 ),
                 s(
                     "Pages",
@@ -326,6 +338,7 @@ object Guide {
                     "Lines: r = A + t·d, the distance from a point to the line, the foot of the perpendicular, whether a point is on the line, and the point at a given t.",
                     "Three vectors: a·(b×c), box and tetrahedron volumes, a coplanar check and the vector triple products.",
                     "Direction: components to length, angle and bearing, and back, in degrees or radians.",
+                    "Plot: a and b (and a + b, a − b, a × b, a on b, whichever you tick) drawn as arrows from the origin. Two components give a flat plot you drag and pinch; three give a 3D view you drag to turn, with dotted lines dropping each tip onto the floor. With more components the first two or three are drawn.",
                 ),
             ),
         ),

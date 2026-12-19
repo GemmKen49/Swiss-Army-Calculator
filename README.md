@@ -82,6 +82,9 @@ The angle button on the plot switches that tab between DEG, RAD and GRA.
   "+ Equation" below (up to 20 equations). Simultaneous systems may have more equations than unknowns
   (closest fit if no exact answer) or fewer (answers in terms of the free unknowns).
   "Any equation" also does plain calculations, and solves polynomials exactly.
+  Letters work here too: a stored letter counts as its number, a box or equation line such as `a=2` stores it
+  (`x=5` is still an equation), and a letter with no value stays in the answer (`a·x + 1 = 7` gives `x = 6 / a`; boxes
+  keep letters for polynomials up to x², other types ask for a value).
 - **Matrices**: tabs along the top create, rename and remove matrices (up to 10, up to 6×6, capital-letter names).
   "Insert matrix" pops up a list of matrices to type into the calculation. Operations: + − ×, powers,
   det, inverse, transpose. A bare `⁻¹`, `ᵀ`, `^` or `det(` uses the matrix you are in (in matrix B, `⁻¹` means B⁻¹).
@@ -103,14 +106,19 @@ The angle button on the plot switches that tab between DEG, RAD and GRA.
   (the next term from the one before: use `a` for the previous term and `n` for the position, such as `2*a+1`). Sums are
   also shown as fractions when they are simple. A series whose terms die away is noted as "looks like it adds up to about…";
   that is a numerical hint, not a proof. Up to 100,000 terms in a run.
-- **Vectors** (Home card): the dropdown at the top right sets 2 to 10 components (for Operations, Points and Lines).
+- **Vectors** (Home card): browser-style tabs along the top (+ opens a new tab on a setup screen for its name and the
+  number of components; tap the open tab again to rename it; ✕ closes). Each tab keeps its own vectors. The dropdown at the
+  top right sets 2 to 10 components (for Operations, Points, Lines and Plot).
   **Operations**: a + b, a − b, k·a, lengths (exact surds such as 2√5 for whole-number vectors), unit vector, dot product,
   angle between, projection, parallel and perpendicular checks, cross product and areas (3 components, or the z part for 2),
   and the angles with each axis. **Points**: vector PQ, distance, midpoint and the point dividing PQ in the ratio m : n
   (a negative ratio goes outside the segment). **Lines**: r = A + t·d, the distance from a point to the line, the foot of
   the perpendicular, whether the point is on the line, and the point at a given t. **Three vectors**: a·(b×c), box and
   tetrahedron volumes, a coplanar check and the vector triple products. **Direction**: components to length, angle and
-  bearing, and back, in degrees or radians.
+  bearing, and back, in degrees or radians. **Plot**: a and b from the Operations page, and a + b, a − b, a × b and the
+  projection of a on b, drawn as arrows from the origin (tick the ones to show). Two components give a flat plot (drag to
+  move, pinch to zoom); with three or more there is a 2D / 3D switch, and the 3D view turns when you drag, with a floor grid
+  and dotted lines dropping each tip onto it. Higher sizes draw their first two or three components.
 - **Price index** (Home card): **Single** (I = Q₁ ÷ Q₀ × 100: leave one of Q₀, Q₁, I empty), **Table** (a row per item
   with name, base price, price now and weight; each item's index, Σw, ΣIw and the composite index Ī = ΣIw ÷ Σw; weights can
   be counts, percentages or pie-chart angles), **Missing** (find one empty index or weight from the composite index),
@@ -121,8 +129,12 @@ The angle button on the plot switches that tab between DEG, RAD and GRA.
   **Laws** (tries the 8 logarithm laws or 6 exponent laws at numbers you choose and marks each ✓, ✗ or — when undefined),
   **Solve** (A·B^(Cx+D) = K or log_B(Cx+D) = K, with the working) and **Growth** (P = P₀·e^(kt): leave one of P₀, P, k, t
   empty and it is worked out, with the doubling time or half-life).
-- **Functions** (Home card): one screen of working for functions typed as text, e.g. `f(x) = 2x² - 3x + 1` and `g(x) = x + 4`
-  (g may use f). Pages: **Evaluate** (f(2), f(g(1)) …), **Solve** (an equation such as `f(x) = 11`, isolating x, factoring
+- **Functions** (Home card): browser-style tabs (a new tab asks for its name first; tap the open tab again to rename it), each
+  with its own list of functions typed as text, e.g. `f(x) = 2x² - 3x + 1` and `g(x) = x + 4`. **+ Function** asks for a name
+  (a letter and up to two digits, such as `h` or `f2`) and a function may call the ones above it (`h(3)`, `f(g(x))`). A
+  letter other than x uses its stored value; with no value it stays in the answer (`f(2)` for `a·x` gives `2a`, solving
+  `a·x + 1 = 7` gives `x = 6 / a`, a quadratic with letters gives the formula). Typing `a=2` in a function box or in the
+  Solve equation stores a, as in the calculator. Pages: **Evaluate** (f(2), f(g(1)) …), **Solve** (an equation such as `f(x) = 11`, isolating x, factoring
   or using the quadratic formula, with each answer checked back in the equation), **Composite** (f∘g and g∘f expanded, with
   a numeric check), **Inverse** (swap and rearrange, with a warning where the inverse needs a restricted domain) and
   **Quadratic** (the formula step by step: discriminant, both roots, vertex, axis, intercepts, completed square and factors).
@@ -134,7 +146,8 @@ The angle button on the plot switches that tab between DEG, RAD and GRA.
   elements; the round reset button is at its top right), **Sets** holds the comma-separated elements of each set and of
   **No set** (elements in none of the sets, drawn in a band under the diagram), and **Results** lists the union,
   intersection, differences and symmetric differences. Up to 500 elements per set; elements are compared as text, numbers by value.
-- **Statistics**: one list with results and quartiles, charts, and normal and binomial probability.
+- **Statistics**: browser-style tabs (a new tab asks for its name first; tap the open tab again to rename it), each with one
+  list with results and quartiles, charts, and normal and binomial probability.
   The histogram and box plot open on a set-up (start, end and step; blank is automatic); tap a histogram bar to
   list its values. The box plot's Q1 and Q3 share one row. Scatter has x and y ranges, and tapping a point shows
   its value. Probability values and chart set-ups are kept between sessions.
@@ -154,6 +167,8 @@ minimum and maximum under "Key points", and save as image (Pictures/Calculator).
 - **+ Function** asks for a name (blank gives y1, y2 …) and a colour (blank is automatic; tap the swatch for a
   triangle colour wheel). Rows show the name and a colon, e.g. `y1:`. Tap the name to change it later.
 - **+ Slider** sits to the left of **+ Function**.
+- A row such as `a=2` on its own stores a instead of drawing anything (the row says so); the other rows can then use a.
+  A letter with no value shows an error until it has one or has a slider.
 - The graph keypad's `=` types an equals sign. SHIFT + `=` offers `<`, `>`, `≤` and `≥`. Write `y ≥ x²` or just
   `≥ x²`; only one symbol per function.
 

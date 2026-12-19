@@ -1,5 +1,8 @@
 package com.offline.calculator.ui.screens
 
+import com.offline.calculator.ui.common.ToolTabs
+import com.offline.calculator.ui.common.TabbedTool
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -32,10 +35,11 @@ private enum class VectorPage(val label: String, val usesSize: Boolean) {
     LINES("Lines", true),
     THREE("Three vectors", false),
     DIRECTION("Direction", false),
+    PLOT("Plot", true),
 }
 
-private val FIRST = listOf("3", "4", "5", "1", "2", "3", "4", "5", "6", "7")
-private val SECOND = listOf("1", "2", "2", "3", "1", "2", "1", "2", "1", "2")
+internal val FIRST = listOf("3", "4", "5", "1", "2", "3", "4", "5", "6", "7")
+internal val SECOND = listOf("1", "2", "2", "3", "1", "2", "1", "2", "1", "2")
 private val THIRD = listOf("2", "0", "1", "1", "1", "1", "1", "1", "1", "1")
 
 private fun vec(v: List<Double>) = Vectors.format(v)
@@ -51,9 +55,23 @@ private fun Worked(label: String, block: () -> String) {
     ResultLine(label, r.value ?: (r.error ?: ""))
 }
 
-/** Vectors of 2 to 10 components, points and lines, three vectors, and length and direction. */
+/** Vectors in browser-style tabs. A new tab asks for a name and the number of components first. */
 @Composable
 fun VectorsScreen(model: AppViewModel) {
+    val tabs = remember(model) { ToolTabs(model, "vec", "Vectors", listOf("vec.")) }
+    TabbedTool(
+        tabs, "vectors tab",
+        extra = {
+            val size = (model.statPref("vec.size", "3").toIntOrNull() ?: 3).coerceIn(2, Vectors.MAX_DIMENSION)
+            Text("Components in each vector", style = MaterialTheme.typography.labelLarge)
+            ChoiceRow((2..Vectors.MAX_DIMENSION).toList(), size, { "$it" }, { model.setStatPref("vec.size", it.toString()) })
+        },
+    ) { VectorsBody(model) }
+}
+
+/** Vectors of 2 to 10 components, points and lines, three vectors, and length and direction. */
+@Composable
+private fun VectorsBody(model: AppViewModel) {
     val page = VectorPage.entries.firstOrNull { it.name == model.statPref("vec.page") } ?: VectorPage.OPERATIONS
     val size = (model.statPref("vec.size", "3").toIntOrNull() ?: 3).coerceIn(2, Vectors.MAX_DIMENSION)
     UnfocusWhen(!phoneKeyboardOpen())
@@ -66,16 +84,22 @@ fun VectorsScreen(model: AppViewModel) {
                 }
             }
         }
-        Column(
-            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            when (page) {
-                VectorPage.OPERATIONS -> OperationsPage(model, size)
-                VectorPage.POINTS -> PointsPage(model, size)
-                VectorPage.LINES -> LinesPage(model, size)
-                VectorPage.THREE -> ThreePage(model)
-                VectorPage.DIRECTION -> DirectionPage(model)
+        if (page == VectorPage.PLOT) {
+            // The plot is dragged and pinched, so it cannot sit inside a scrolling column.
+            VectorPlotPage(model, size, Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp))
+        } else {
+            Column(
+                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                when (page) {
+                    VectorPage.OPERATIONS -> OperationsPage(model, size)
+                    VectorPage.POINTS -> PointsPage(model, size)
+                    VectorPage.LINES -> LinesPage(model, size)
+                    VectorPage.THREE -> ThreePage(model)
+                    VectorPage.DIRECTION -> DirectionPage(model)
+                    VectorPage.PLOT -> Unit
+                }
             }
         }
     }

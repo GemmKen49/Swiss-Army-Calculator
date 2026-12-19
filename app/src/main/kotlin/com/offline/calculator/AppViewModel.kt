@@ -11,6 +11,7 @@ import androidx.lifecycle.viewModelScope
 import com.offline.calculator.calc.CalcMode
 import com.offline.calculator.calc.EditorSession
 import com.offline.calculator.calc.Line
+import com.offline.calculator.calc.MemoryName
 import com.offline.calculator.calc.Notebook
 import com.offline.calculator.calc.NotebookCodec
 import com.offline.calculator.calc.NotebookLogic
@@ -22,8 +23,10 @@ import com.offline.calculator.data.HistoryEntry
 import com.offline.calculator.data.Settings
 import com.offline.calculator.engine.AngleMode
 import com.offline.calculator.engine.CalcException
+import com.offline.calculator.engine.EvalContext
 import com.offline.calculator.engine.ExpressionParser
 import com.offline.calculator.stats.StatsPrefs
+import com.offline.calculator.tabs.TabSwap
 import com.offline.calculator.engine.NumberFormat
 import com.offline.calculator.graph.Transforms
 import com.offline.calculator.graph.GraphBook
@@ -105,8 +108,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun solveForm() {
-        solutions = solverForm.solve()
-        if (solverForm.valid && solutions.any { '=' in it }) record(solverForm.summary(), solutions.joinToString("; "))
+        // A box that holds a=2 gives that letter its value, as in the calculator.
+        solverForm.assignments().forEach { (letter, text) ->
+            val value = runCatching {
+                ExpressionParser.parse(text, MemoryName.BY_NAME).eval(EvalContext(variables = notebook.variables, named = notebook.named))
+            }.getOrNull()
+            if (value != null) storeLetter(letter, value)
+        }
+        val memory = SolverForm.Memory(notebook.variables, notebook.named)
+        solutions = solverForm.solve(memory)
+        if (solverForm.valid(memory) && solutions.any { '=' in it }) record(solverForm.summary(), solutions.joinToString("; "))
     }
 
     val solver = EditorSession(
@@ -252,6 +263,25 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         saveStatPrefs()
     }
 
+    /**
+     * Gives a tool's tabs their own values: what the tool shows now (keys starting with any of [live]) is put away under
+     * [stash], and what was put away under [bring] is shown instead. A null [stash] throws the current values away, a
+     * null [bring] starts empty. With [withStatistics] the statistics list travels along.
+     */
+    fun switchTool(live: List<String>, stash: String?, bring: String?, withStatistics: Boolean = false) {
+        var map = statsPrefs
+        if (withStatistics) map = map + (STATISTICS_KEY to statistics.joinToString(","))
+        val next = TabSwap.switch(map, live + (if (withStatistics) listOf(STATISTICS_KEY) else emptyList()), stash, bring)
+        if (withStatistics) {
+            keepStatistics(next[STATISTICS_KEY]?.split(',')?.mapNotNull { it.toDoubleOrNull() } ?: emptyList())
+            statisticsUndo.clear()
+            statisticsInput = TextFieldValue("")
+            statisticsError = null
+        }
+        statsPrefs = next - STATISTICS_KEY
+        saveStatPrefs()
+    }
+
     private fun saveStatPrefs() {
         val snapshot = statsPrefs
         statsPrefsSave?.cancel()
@@ -343,6 +373,37 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         question = null
     }
 
+    /** Every letter with a stored value, by name: the named memories and the built-in ones such as A and Y. */
+    val storedLetters: Map<String, Double>
+        get() = notebook.named + notebook.variables.filterKeys { it != 'X' }.mapKeys { it.key.toString() }
+
+    /**
+     * Gives [letter] the value [value] from a tool screen, as a=2 does in the calculator. Returns why that is not
+     * allowed, or null when it is stored. Storing the same value again changes nothing.
+     */
+    fun storeLetter(letter: Char, value: Double): String? {
+        MemoryName.refusal(letter)?.let { return it }
+        if (letter !in MemoryName.ASSIGNABLE) return "Only a single letter can be given a value"
+        if (!value.isFinite()) return "That is not a number"
+        val state = notebook
+        if (letter in ExpressionParser.VARIABLES) {
+            if (state.variables[letter] != value) keepNotebook(state.copy(variables = state.variables + (letter to value)))
+        } else if (state.named[letter.toString()] != value) {
+            keepNotebook(state.copy(named = state.named + (letter.toString() to value)))
+        }
+        return null
+    }
+
+    private val appliedRows = mutableMapOf<String, String>()
+
+    /** A graph row such as a=2 applies once per change of that row, so a later a=6 in the calculator is not overwritten. */
+    fun applyRowAssignment(row: String, letter: Char, value: Double) {
+        val signature = "$letter=$value"
+        if (appliedRows[row] == signature) return
+        appliedRows[row] = signature
+        storeLetter(letter, value)
+    }
+
     private fun keepNotebook(next: Notebook) {
         val before = notebook
         notebook = next
@@ -414,3 +475,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { store.updateHistory { emptyList() } }
     }
 }
+
+/** Where the statistics list is kept while a tab is being put away. */
+private const val STATISTICS_KEY = "stats.@data"

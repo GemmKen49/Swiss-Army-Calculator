@@ -1,5 +1,7 @@
 package com.offline.calculator.ui.screens
 
+import androidx.compose.runtime.LaunchedEffect
+import com.offline.calculator.functions.LetterAssignment
 import android.widget.Toast
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -155,6 +157,10 @@ private class Compiled(
     val relation: Relation,
     val error: String?,
     val implicit: ((Double, Double) -> Double)? = null,
+    /** Shown under the row without being a mistake, such as "a = 2 is stored". */
+    val note: String? = null,
+    /** A row such as a=2 gives a letter its value instead of drawing anything. */
+    val assign: Pair<Char, Double>? = null,
 )
 
 internal fun short(value: Double) = NumberFormat.format(value, 6)
@@ -175,6 +181,9 @@ private fun compile(
     if (line.editor.isEmpty) return Compiled(null, style.legacy, null)
     return try {
         val text = Linearizer.code(line.editor.nodes)
+        LetterAssignment.read(text)?.takeIf { (letter, value) -> isAssignmentRow(letter, value, names) }?.let { (letter, value) ->
+            return assignmentRow(letter, value, memories, named, angle, letters, style)
+        }
         val parts = RelationText.parts(text)
         if (parts == null && RelationText.usesY(text)) {
             throw CalcException("An equation in x and y needs = < > ≤ or ≥, for example x²+y²=10")
@@ -202,7 +211,33 @@ private fun compile(
         }
         Compiled(f, relation, null)
     } catch (e: CalcException) {
-        val hint = if (e.message?.startsWith("Unknown name") == true) ". For a letter, add a slider with + Slider" else ""
+        val hint = if (e.message?.startsWith("Unknown name") == true) ". Give a letter a value on its own row (a=2) or add a slider with + Slider" else ""
+        Compiled(null, style.legacy, e.message + hint)
+    }
+}
+
+/** a=2 is a row that stores a value when its left side is a letter other than the plot's own names and its right side has no x or y. */
+private fun isAssignmentRow(letter: Char, value: String, names: List<String>): Boolean =
+    letter.lowercaseChar() !in "xyr" && names.none { it.equals(letter.toString(), ignoreCase = true) } &&
+        !RelationText.usesY(value) && !Regex("(?<![A-Za-z])x(?![A-Za-z])").containsMatchIn(value)
+
+private fun assignmentRow(
+    letter: Char,
+    value: String,
+    memories: Map<Char, Double>,
+    named: Map<String, Double>,
+    angle: AngleMode,
+    letters: Set<Char>,
+    style: LineStyle,
+): Compiled {
+    MemoryName.refusal(letter)?.let { return Compiled(null, style.legacy, it) }
+    return try {
+        val number = ExpressionParser.parse(value, letters)
+            .eval(EvalContext(angle, variables = memories, named = named, budget = Budget(5_000)))
+        if (!number.isFinite()) throw CalcException("That is not a number")
+        Compiled(null, style.legacy, null, note = "$letter = ${short(number)} is stored", assign = letter to number)
+    } catch (e: CalcException) {
+        val hint = if (e.message?.startsWith("Unknown name") == true) ". Give that letter a value first" else ""
         Compiled(null, style.legacy, e.message + hint)
     }
 }
@@ -265,10 +300,15 @@ fun GraphScreen(model: AppViewModel, settings: Settings, panelHeight: Dp) {
         val curves = compiled.mapNotNull { (i, info, _) ->
             info.third.implicit?.let { Curve(i, it, info.third.relation, info.first, info.second) }
         }
-        functions to curves
+        val assignments = compiled.mapNotNull { (i, info, _) -> info.third.assign?.let { Triple(i, it.first, it.second) } }
+        Triple(functions, curves, assignments)
     }
     val plots = drawn.first
     val curves = drawn.second
+    // An a=2 row gives a its value once for each change of the row.
+    LaunchedEffect(drawn.third, tab.id) {
+        drawn.third.forEach { (row, letter, value) -> model.applyRowAssignment("graph:${tab.id}:$row", letter, value) }
+    }
     Column(Modifier.fillMaxSize()) {
         TabStrip(model)
         if (!tab.configured) {
@@ -1071,8 +1111,12 @@ private fun FunctionEditor(
                         }
                         TextButton(onClick = { session.removeLine(index) }) { Text("✕") }
                     }
-                    compile(line, memories, named, tab.angle, letters, leftNames(name, polar), polar).error?.let {
+                    val compiled = compile(line, memories, named, tab.angle, letters, leftNames(name, polar), polar)
+                    compiled.error?.let {
                         Text(it, color = colors.error, style = MaterialTheme.typography.labelMedium)
+                    }
+                    compiled.note?.let {
+                        Text(it, color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
                     }
                 }
                 tab.sliders.forEach { slider ->
