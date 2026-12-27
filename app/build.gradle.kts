@@ -7,7 +7,7 @@ plugins {
 val keystorePath: String? = System.getenv("KEYSTORE_FILE")
 
 android {
-    namespace = "com.offline.calculator"
+    namespace = "com.avesdrop.sigma"
     // Compose 1.13 needs API 37.1 or later to compile.
     compileSdk {
         version = release(37) {
@@ -16,7 +16,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.offline.calculator"
+        applicationId = "com.avesdrop.sigma"
         minSdk = 31
         targetSdk = 37
         versionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 1

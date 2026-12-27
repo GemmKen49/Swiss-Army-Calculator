@@ -23,12 +23,13 @@ files in `.github/workflows`; replace `build.yml` by hand when a new one is prov
 ## Customising
 | What | Where |
 |---|---|
-| Colours, button shapes, text sizes | `app/src/main/kotlin/com/offline/calculator/ui/theme/Style.kt` |
+| Colours, button shapes, text sizes | `app/src/main/kotlin/com/avesdrop/sigma/ui/theme/Style.kt` |
 | Calculator keys and their SHIFT / ALPHA functions | `.../calc/ScientificKeys.kt` |
 | Graph and converter keys | `.../ui/common/KeyLayouts.kt` |
 | Units and categories | `.../convert/Units.kt` |
 
-Theme, colour, button shape, spacing and text size can also be changed in the app.
+Theme, colour, button shape, spacing and text size can also be changed in the app. Buttons are square by default (Settings changes that; a shape you chose earlier is kept).
+The app id is `com.avesdrop.sigma` (set in `app/build.gradle.kts`); the launcher icon is `app/src/main/res/drawable/ic_launcher_foreground.xml`, a white sigma on the colour in `values/colors.xml`.
 
 ## Using the calculator
 - The keypad has two layouts: number pad and function keys. Switch with `ƒ(x)` / `123`.
